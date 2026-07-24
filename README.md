@@ -1,18 +1,16 @@
-# Node.js
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+# IMgToBook-minecraft-sftp
 
-# Electron
-dist/
-out/
+Desktop application that:
+- Creates .mcfunction files for Minecraft books
+- Uploads images to a Minecraft server via SFTP
 
-# Приложение
-config.json
-books/
-*.log
+## Features
+- File manager with drag-and-drop
+- Image processing (JPG, PNG)
+- SFTP upload
+- Book generator
 
-# Системные
-.DS_Store
-Thumbs.db
+## Build
+```bash
+npm install
+npm run build-win   # For Windows
