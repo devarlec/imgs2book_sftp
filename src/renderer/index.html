@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';">
+  <title>IMgToBook-minecraft-sftp</title>
+
+  <!-- Подключаем Bootstrap и иконки -->
+  <link href="vendor/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="vendor/bootstrap-icons.css">
+
+  <!-- ★★★ ОСНОВНОЙ ФАЙЛ СТИЛЕЙ ★★★ -->
+  <link href="css/styles.css" rel="stylesheet">
+</head>
+
+<body>
+  <div class="container-fluid vh-100 d-flex flex-column p-3" style="padding-bottom: 30px !important;">
+    <!-- Вкладки -->
+    <ul class="nav nav-tabs">
+      <li class="nav-item"><a class="nav-link active" href="#files">📁 Файлы</a></li>
+      <li class="nav-item"><a class="nav-link" href="#settings">⚙️ Настройки</a></li>
+    </ul>
+
+    <!-- Контент с двумя колонками -->
+    <div class="flex-grow-1 d-flex mt-3" style="min-height: 0; gap: 15px;">
+
+      <!-- ========== ЛЕВАЯ КОЛОНКА (файловый менеджер) ========== -->
+      <div class="d-flex flex-column" style="flex: 1; min-width: 0;">
+        <div class="mb-2 d-flex gap-2 align-items-center flex-wrap">
+          <button class="btn btn-sm btn-outline-secondary" id="browseBtn" style="width: auto;">📂 Browse</button>
+          <button class="btn btn-sm btn-outline-secondary" id="backBtn" style="width: auto;">⬅ Назад</button>
+          <button class="btn btn-sm btn-outline-secondary" id="refreshBtn" style="width: auto;">🔄</button>
+          <button class="btn btn-sm btn-success" id="addToBookBtn" style="width: auto;">📚 В книгу</button>
+        </div>
+        <div class="border rounded flex-grow-1 overflow-auto" id="fileListContainer" style="min-height: 0;">
+          <div id="fileList"></div>
+        </div>
+      </div>
+
+      <!-- ========== ПРАВАЯ КОЛОНКА (книга и информация) ========== -->
+      <div class="d-flex flex-column" style="flex: 1; min-width: 0;">
+
+        <!-- Книга -->
+        <div class="mb-2">
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="fw-bold small">📚 Книга</span>
+            <span class="text-muted small" id="bookCount">0</span>
+          </div>
+          <div class="mt-1 d-flex gap-2 align-items-center flex-wrap">
+            <button class="btn btn-sm btn-outline-danger" id="clearBookBtn">🗑️ Очистить</button>           
+            <span class="ms-2 text-muted small">📁 Папка на сервере:</span>
+            <span class="badge bg-primary" id="serverFolderBadge"
+              style="cursor: pointer; padding: 6px 14px; font-size: 13px;">не выбрана</span>
+            <button class="btn btn-sm btn-outline-warning" id="createBookBtn" style="color: #856404;">📖 Создать
+              книгу</button>
+          </div>
+        </div>
+
+        <!-- ★★★ КОНТЕЙНЕР ДЛЯ СПИСКА ★★★ -->
+        <div class="border rounded flex-grow-1 overflow-auto" id="bookListContainer"
+          style="min-height: 0; background: #f8f9fa;">
+          <div id="bookList">
+            <div class="book-empty">📭 Список пуст</div>
+          </div>
+        </div>
+
+        <!-- Информация о файле -->
+        <div class="mt-2 border rounded p-2" style="background: #f8f9fa; max-height: 150px; overflow: auto;">
+          <span class="small fw-bold text-muted">ℹ️ Информация</span>
+          <div id="fileInfoPanel">
+            <p class="text-muted small mb-0">Выберите файл для просмотра</p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ========== КОНТЕКСТНОЕ МЕНЮ (левая панель) ========== -->
+      <div id="contextMenu">
+        <div class="dropdown-item" id="ctxAddToBook">📚 Добавить в книгу</div>
+        <hr class="dropdown-divider m-0">
+        <div class="dropdown-item" id="ctxRename">✏️ Переименовать</div>
+        <div class="dropdown-item text-danger" id="ctxDelete">🗑️ Удалить</div>
+        <hr class="dropdown-divider m-0">
+        <div class="dropdown-item" id="ctxCreateFolder">📁 Создать папку</div>
+      </div>
+
+      <!-- ========== МОДАЛЬНОЕ ОКНО (для текста) ========== -->
+      <div class="modal fade" id="inputModal" tabindex="-1" inert>
+        <div class="modal-dialog modal-sm">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title" id="inputModalLabel">Введите название</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <input type="text" class="form-control" id="inputModalField" placeholder="Введите текст...">
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+              <button type="button" class="btn btn-primary" id="inputModalConfirm">OK</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Модальное окно для ввода числа (коэффициент) -->
+      <div class="modal fade" id="numberModal" tabindex="-1" inert>
+        <div class="modal-dialog modal-sm">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title" id="numberModalLabel">Введите коэффициент</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <input type="number" class="form-control" id="numberModalField" placeholder="10-500" min="10" max="500">
+              <small class="text-muted">Значение от 10 до 500</small>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+              <button type="button" class="btn btn-primary" id="numberModalConfirm">OK</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <script src="vendor/bootstrap.bundle.min.js"></script>
+      <script src="js/bookExport.js"></script> 
+      <script src="js/app.js"></script>
+</body>
+
+</html>
