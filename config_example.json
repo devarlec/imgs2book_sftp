@@ -1,0 +1,15 @@
+{
+  "sftp": {
+    "host": "my.joinserver.xyz",
+    "port": 7777,
+    "username": "user",
+    "password": "password",
+    "basePath": "/plugins/Images/myfolder",
+    "pluginPath": "/myfolder",
+    "mcfunction_path": "/world/datapacks/[packname]/data/[name]/function/myfolder"
+  },
+  "color":{
+    "font":"blue",
+    "cover":"15961002"
+  }
+}
