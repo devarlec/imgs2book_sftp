@@ -3,13 +3,20 @@
   "version": "1.0.0",
   "main": "src/main/main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "build-win": "electron-builder --win"
   },
   "devDependencies": {
-    "electron": "^27.0.0"
+    "electron": "^27.0.0",
+    "electron-builder": "^24.6.4"
   },
   "dependencies": {
     "sharp": "^0.35.3",
     "ssh2": "^1.17.0"
+  },
+  "build": {
+    "win": {
+      "target": "portable"
+    }
   }
 }
