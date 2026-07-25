@@ -1,15 +1,29 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
 const configPath = path.join(__dirname, '../../config.json');
 const { Client } = require('ssh2');
-const { Menu } = require('electron');
 
 let sftpClient = null;
+let mainWindow = null;
+
+// ===================== ОБРАБОТКА ОШИБОК =====================
+
+process.on('uncaughtException', (error) => {
+  console.error('❌ Ошибка:', error);
+  app.quit();
+});
+
+process.on('unhandledRejection', (error) => {
+  console.error('❌ Ошибка Promise:', error);
+  app.quit();
+});
+
+// ===================== СОЗДАНИЕ ОКНА =====================
 
 function createWindow() {
-  const win = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 600,
     height: 500,
     webPreferences: {
@@ -19,10 +33,17 @@ function createWindow() {
     }
   });
 
-  Menu.setApplicationMenu(null); //убираем меню
+  mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
 
-  win.loadFile(path.join(__dirname, '../renderer/index.html'));
-  //win.webContents.openDevTools();
+  // Закрыть приложение при краше
+  mainWindow.webContents.on('crashed', () => {
+    app.quit();
+  });
+  mainWindow.webContents.on('render-process-gone', () => {
+    app.quit();
+  });
+
+  Menu.setApplicationMenu(null); // убираем меню
 }
 
 function getConfig() {
