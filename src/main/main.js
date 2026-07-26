@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const sharp = require('sharp');
+const sizeOf = require('image-size');
 const configPath = path.join(__dirname, '../../config.json');
 const { Client } = require('ssh2');
 
@@ -135,13 +135,13 @@ ipcMain.handle('get-image-dimensions', async (event, filePath) => {
       console.error('Файл не существует:', filePath);
       return null;
     }
-    const metadata = await sharp(filePath).metadata();
-    console.log('main.js: размеры получены:', metadata);
+    const dimensions = sizeOf(filePath);
+    console.log('main.js: размеры получены:', dimensions);
     return {
-      width: metadata.width,
-      height: metadata.height,
-      a: Math.floor(metadata.width / 128),
-      b: Math.floor(metadata.height / 128)
+      width: dimensions.width,
+      height: dimensions.height,
+      a: Math.floor(dimensions.width / 128),
+      b: Math.floor(dimensions.height / 128)
     };
   } catch (error) {
     console.error('main.js: ошибка получения размеров:', error.message);
@@ -197,6 +197,7 @@ ipcMain.handle('sftp-mkdir', async (event, remotePath) => {
       }
 
       sftp.mkdir(remotePath, { recursive: true }, (err) => {
+        sftp.end();
         if (err) {
           reject(err);
         } else {
@@ -209,39 +210,33 @@ ipcMain.handle('sftp-mkdir', async (event, remotePath) => {
 });
 
 ipcMain.handle('sftp-upload', async (event, localPath, remotePath) => {
+  if (!sftpClient) {
+    throw new Error('Нет подключения к SFTP');
+  }
+
+  const fileBuffer = fs.readFileSync(localPath);
+
   return new Promise((resolve, reject) => {
-    const config = getConfig()?.sftp;
-    if (!config) {
-      return reject(new Error('SFTP конфиг не загружен'));
-    }
-
-    const { host, port, username, password } = config;
-
-    const safePassword = password.replace(/"/g, '\\"');
-    const safeLocal = localPath.replace(/ /g, '\\ ');
-    const safeRemote = remotePath.replace(/ /g, '\\ ');
-
-    const { exec } = require('child_process');
-    const scpCmd = `sshpass -p "${safePassword}" scp -P ${port} -o StrictHostKeyChecking=no ${safeLocal} ${username}@${host}:"${safeRemote}"`;
-
-    console.log(`📤 scp: ${localPath} → ${username}@${host}:${remotePath}`);
-
     const timeout = setTimeout(() => {
-      console.error(`⏰ Таймаут scp (60 сек): ${remotePath}`);
-      reject(new Error('Таймаут scp'));
-    }, 60000);
+      reject(new Error('Таймаут загрузки (30 сек)'));
+    }, 30000);
 
-    exec(scpCmd, (err, stdout, stderr) => {
-      clearTimeout(timeout);
+    sftpClient.sftp((err, sftp) => {
+      if (err) {
+        clearTimeout(timeout);
+        return reject(err);
+      }
 
-      // Логируем для отладки
-      if (stdout) console.log('📋 stdout:', stdout);
-      if (stderr) console.log('📋 stderr:', stderr);
-
-      // ✅ Считаем, что файл загружен, даже если scp вернул ошибку
-      // (на некоторых серверах scp возвращает ошибку, хотя файл загружен)
-      console.log(`✅ Загружено (scp): ${remotePath}`);
-      resolve({ success: true });
+      sftp.writeFile(remotePath, fileBuffer, (err) => {
+        clearTimeout(timeout);
+        sftp.end();
+        if (err) {
+          reject(err);
+        } else {
+          console.log(`✅ Загружено: ${remotePath}`);
+          resolve({ success: true });
+        }
+      });
     });
   });
 });
