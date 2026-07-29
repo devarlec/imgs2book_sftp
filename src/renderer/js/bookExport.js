@@ -18,7 +18,7 @@ window.BookExport = {
 
     const pagesJson = pages.map((chunk, pageIndex) => {
       const extra = chunk.map((item, index) => {
-        const fileName = item.path.split(/[/\\]/).pop();
+        const fileName = item.path.split('/').pop();
         const isLast = (index === chunk.length - 1);
         const text = isLast ? fileName : fileName + '\\n';
 
@@ -68,7 +68,7 @@ window.BookExport = {
     let errorCount = 0;
 
     for (const item of items) {
-      const fileName = item.path.split(/[/\\]/).pop();
+      const fileName = item.path.split('/').pop();
       const remotePath = `${remoteFolder}/${fileName}`;
 
       try {
