@@ -236,7 +236,7 @@ async function addToBook(paths) {
   }
 
   if (skippedPaths.length > 0) {
-    const skippedNames = skippedPaths.map(p => p.split('/').pop()).join('\n• ');
+    const skippedNames = skippedPaths.map(p => p.split(/[/\\]/).pop()).join('\n• ');
     if (!confirm(`⚠️ Следующие файлы будут пропущены (не JPG/PNG):\n\n• ${skippedNames}\n\nПродолжить добавление изображений?`)) {
       return;
     }
@@ -293,7 +293,7 @@ function renderBookList() {
   }
 
   container.innerHTML = bookList.map((item, index) => {
-    const name = item.path.split('/').pop() || item.path;
+    const name = item.path.split(/[/\\]/).pop() || item.path;
     const dims = item.dimensions ? `<span class="book-dimensions">${item.dimensions}</span>` : '';
     const value = item.coefficient !== undefined && item.coefficient !== null ? item.coefficient : '';
     return `
@@ -322,7 +322,7 @@ function renderBookList() {
 
       const currentValue = item.coefficient || '';
       const newValue = await showNumberModal(
-        `Коэффициент для ${item.path.split('/').pop()}`,
+        `Коэффициент для ${item.path.split(/[/\\]/).pop()}`,
         currentValue
       );
 
@@ -480,11 +480,12 @@ browseBtn.addEventListener('click', async () => {
 });
 
 backBtn.addEventListener('click', () => {
-  if (currentPath === '/') {
+  const sep = currentPath.includes('\\') ? '\\' : '/';
+  if (currentPath === sep || currentPath.match(/^[a-zA-Z]:\\?$/) || currentPath === '/') {
     alert('Вы уже в корневой папке');
     return;
   }
-  const parent = currentPath.split('/').slice(0, -1).join('/') || '/';
+  const parent = currentPath.replace(/[/\\][^/\\]*$/, '') || '/';
   loadDirectory(parent);
 });
 
