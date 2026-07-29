@@ -48,8 +48,7 @@ function createWindow() {
 
 function getConfig() {
   try {
-    const p = path.join(path.dirname(app.getPath('exe')), 'config.json');
-    const data = fs.readFileSync(p, 'utf8');
+    const data = fs.readFileSync(configPath, 'utf8');
     return JSON.parse(data);
   } catch (error) {
     console.error('Ошибка чтения config.json:', error.message);
