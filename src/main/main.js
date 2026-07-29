@@ -268,7 +268,7 @@ ipcMain.handle('sftp-disconnect', async () => {
 // ===================== СОХРАНИТЬ =====================
 
 ipcMain.handle('save-mcfunction', (event, content) => {
-  const booksDir = path.join(__dirname, '../../books');
+  const booksDir = path.join(appDir, 'books');
   if (!fs.existsSync(booksDir)) {
     fs.mkdirSync(booksDir, { recursive: true });
   }
