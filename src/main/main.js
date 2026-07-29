@@ -2,7 +2,22 @@ const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const sizeOf = require('image-size');
-const configPath = path.join(__dirname, '../../config.json');
+function findConfigPath() {
+  // Development: config.json в корне проекта
+  const devPath = path.join(__dirname, '../../config.json');
+  if (fs.existsSync(devPath)) return devPath;
+
+  // Production (portable): config.json рядом с .exe
+  try {
+    const exePath = path.join(path.dirname(app.getPath('exe')), 'config.json');
+    if (fs.existsSync(exePath)) return exePath;
+  } catch (_) {}
+
+  // Запасной вариант
+  return devPath;
+}
+
+const configPath = findConfigPath();
 const { Client } = require('ssh2');
 
 let sftpClient = null;
