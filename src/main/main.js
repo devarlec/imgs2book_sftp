@@ -46,9 +46,10 @@ function createWindow() {
 }
 
 function getConfig() {
-  const dir = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'));
   try {
-    return JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
+    const p = path.join(path.dirname(app.getPath('exe')), 'config.json');
+    const data = fs.readFileSync(p, 'utf8');
+    return JSON.parse(data);
   } catch (error) {
     console.error('Ошибка чтения config.json:', error.message);
     return null;
@@ -58,13 +59,6 @@ function getConfig() {
 // ===================== IPC ОБРАБОТЧИКИ =====================
 
 // 🔧 Информация о файле
-// 📁 Папка, где находится программа
-ipcMain.handle('get-app-dir', () => {
-  return process.env.PORTABLE_EXECUTABLE_DIR
-    || (app.isPackaged && path.dirname(app.getPath('exe')))
-    || path.join(__dirname, '../..');
-});
-
 ipcMain.handle('read-file-info', (event, filePath) => {
   try {
     const stats = fs.statSync(filePath);

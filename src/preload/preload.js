@@ -11,7 +11,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getConfig: () => ipcRenderer.invoke('get-config'),
   getSftpConfig: () => ipcRenderer.invoke('get-sftp-config'),
   readFileInfo: (filePath) => ipcRenderer.invoke('read-file-info', filePath),
-  getAppDir: () => ipcRenderer.invoke('get-app-dir'),
 
   sftpConnect: (config) => ipcRenderer.invoke('sftp-connect', config),
   sftpMkdir: (path) => ipcRenderer.invoke('sftp-mkdir', path),

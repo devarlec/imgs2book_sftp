@@ -674,6 +674,6 @@ document.addEventListener('keydown', (e) => {
 
 // ===================== СТАРТ =====================
 
-window.electronAPI.getAppDir().then(dir => loadDirectory(dir));
+loadDirectory('/home/evgen');
 updateBookCount();
 updateServerFolderDisplay();
