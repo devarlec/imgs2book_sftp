@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const sizeOf = require('image-size');
+const configPath = path.join(__dirname, '../../config.json');
 const { Client } = require('ssh2');
 
 let sftpClient = null;
