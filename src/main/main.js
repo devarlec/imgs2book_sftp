@@ -2,7 +2,19 @@ const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const sizeOf = require('image-size');
-const configPath = path.join(__dirname, '../../config.json');
+
+function toPosixPath(p) {
+  return p.replace(/\\/g, '/');
+}
+
+function getAppDir() {
+  return process.env.PORTABLE_EXECUTABLE_DIR
+    || (app.isPackaged && path.dirname(app.getPath('exe')))
+    || path.join(__dirname, '../..');
+}
+
+const appDir = toPosixPath(getAppDir());
+const configPath = path.join(appDir, 'config.json');
 const { Client } = require('ssh2');
 
 let sftpClient = null;
@@ -56,6 +68,9 @@ function getConfig() {
   }
 }
 
+// 📁 Папка, где находится приложение
+ipcMain.handle('get-app-dir', () => appDir);
+
 // ===================== IPC ОБРАБОТЧИКИ =====================
 
 // 🔧 Информация о файле
@@ -64,7 +79,7 @@ ipcMain.handle('read-file-info', (event, filePath) => {
     const stats = fs.statSync(filePath);
     return {
       name: path.basename(filePath),
-      path: filePath,
+      path: toPosixPath(filePath),
       size: stats.size,
       isDirectory: stats.isDirectory()
     };
@@ -81,7 +96,7 @@ ipcMain.handle('read-directory', (event, dirPath) => {
       const stats = fs.statSync(fullPath);
       return {
         name: item,
-        path: fullPath,
+        path: toPosixPath(fullPath),
         isDirectory: stats.isDirectory(),
         size: stats.size,
         modified: stats.mtime
@@ -102,14 +117,14 @@ ipcMain.handle('browse-folder', async () => {
     properties: ['openDirectory']
   });
   if (result.canceled) return null;
-  return result.filePaths[0];
+  return toPosixPath(result.filePaths[0]);
 });
 
 ipcMain.handle('rename-item', (event, oldPath, newName) => {
   const dir = path.dirname(oldPath);
   const newPath = path.join(dir, newName);
   fs.renameSync(oldPath, newPath);
-  return newPath;
+  return toPosixPath(newPath);
 });
 
 ipcMain.handle('delete-item', (event, itemPath) => {
@@ -125,7 +140,7 @@ ipcMain.handle('delete-item', (event, itemPath) => {
 ipcMain.handle('create-folder', (event, parentPath, folderName) => {
   const newPath = path.join(parentPath, folderName);
   fs.mkdirSync(newPath);
-  return newPath;
+  return toPosixPath(newPath);
 });
 
 ipcMain.handle('get-image-dimensions', async (event, filePath) => {

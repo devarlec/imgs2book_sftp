@@ -480,11 +480,14 @@ browseBtn.addEventListener('click', async () => {
 });
 
 backBtn.addEventListener('click', () => {
-  if (currentPath === '/') {
+  if (currentPath === '/' || /^[a-zA-Z]:\/?$/.test(currentPath)) {
     alert('Вы уже в корневой папке');
     return;
   }
-  const parent = currentPath.split('/').slice(0, -1).join('/') || '/';
+  const parts = currentPath.split('/');
+  parts.pop();
+  let parent = parts.join('/') || '/';
+  if (/^[a-zA-Z]:$/.test(parent)) parent += '/';
   loadDirectory(parent);
 });
 
@@ -623,7 +626,6 @@ document.getElementById('ctxCreateFolder').addEventListener('click', async () =>
 
 serverFolderBadge.addEventListener('click', selectServerFolder);
 
-// ===================== СОЗДАТЬ КНИГУ =====================
 
 // ===================== СОЗДАТЬ КНИГУ =====================
 
@@ -673,6 +675,6 @@ document.addEventListener('keydown', (e) => {
 
 // ===================== СТАРТ =====================
 
-loadDirectory('/home/evgen');
+window.electronAPI.getAppDir().then(dir => loadDirectory(dir));
 updateBookCount();
 updateServerFolderDisplay();
