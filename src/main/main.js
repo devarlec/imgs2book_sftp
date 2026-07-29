@@ -2,22 +2,6 @@ const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const sizeOf = require('image-size');
-function findConfigPath() {
-  // Development: config.json в корне проекта
-  const devPath = path.join(__dirname, '../../config.json');
-  if (fs.existsSync(devPath)) return devPath;
-
-  // Production (portable): config.json рядом с .exe
-  try {
-    const exePath = path.join(path.dirname(app.getPath('exe')), 'config.json');
-    if (fs.existsSync(exePath)) return exePath;
-  } catch (_) {}
-
-  // Запасной вариант
-  return devPath;
-}
-
-const configPath = findConfigPath();
 const { Client } = require('ssh2');
 
 let sftpClient = null;
@@ -63,7 +47,8 @@ function createWindow() {
 
 function getConfig() {
   try {
-    const data = fs.readFileSync(configPath, 'utf8');
+    const p = path.join(path.dirname(app.getPath('exe')), 'config.json');
+    const data = fs.readFileSync(p, 'utf8');
     return JSON.parse(data);
   } catch (error) {
     console.error('Ошибка чтения config.json:', error.message);
