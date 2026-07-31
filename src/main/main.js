@@ -186,14 +186,29 @@ ipcMain.handle('sftp-connect', async (event, config) => {
 
     conn.on('error', (err) => {
       console.error('❌ SFTP ошибка:', err);
-      reject({ success: false, message: err.message });
+      try {
+        conn.destroy();
+      } catch (e) {
+        console.error('Ошибка очистки соединения:', e.message);
+      }
+
+      let message = err.message;
+      if (err.level === 'client-timeout') {
+        message = 'Таймаут SSH-рукопожатия: сервер не отвечает. Проверьте host/port и доступность порта 22';
+      } else if (err.level === 'client-socket') {
+        message = 'Не удалось установить TCP-соединение. Проверьте host/port';
+      }
+
+      reject({ success: false, message: message });
     });
 
     conn.connect({
       host: config.host,
       port: config.port || 22,
       username: config.username,
-      password: config.password
+      password: config.password,
+      timeout: 15000,
+      readyTimeout: 30000
     });
   });
 });

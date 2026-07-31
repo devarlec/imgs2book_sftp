@@ -6,6 +6,11 @@ body {
   height: 100vh;
 }
 
+/* ===== ВКЛАДКИ ===== */
+.tab-content > .tab-pane.active.d-flex {
+  display: flex;
+}
+
 /* ===== ФАЙЛОВЫЙ МЕНЕДЖЕР ===== */
 .file-item {
   padding: 10px 16px;

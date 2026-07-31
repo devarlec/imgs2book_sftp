@@ -1,8 +1,8 @@
 // ============================================================
-// bookExport.js — экспорт книги: SFTP + mcfunction
+// imgsExport.js — экспорт книги: SFTP + mcfunction
 // ============================================================
 
-window.BookExport = {
+window.ImgsExport = {
   generateMcFunction(folderName, items, sftpConfig, fullConfig) {
     const itemsPerPage = 7;
     const pages = [];

@@ -652,7 +652,7 @@ createBookBtn.addEventListener('click', async () => {
   }
 
   try {
-    await window.BookExport.exportBook(
+    await window.ImgsExport.exportBook(
       serverFolder,
       bookList,
       sftpConfig,

@@ -20,12 +20,15 @@
   <div class="container-fluid vh-100 d-flex flex-column p-3" style="padding-bottom: 30px !important;">
     <!-- Вкладки -->
     <ul class="nav nav-tabs">
-      <li class="nav-item"><a class="nav-link active" href="#files">📁 Файлы</a></li>
-      <li class="nav-item"><a class="nav-link" href="#settings">⚙️ Настройки</a></li>
+      <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#images">Images</a></li>
+      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#clips">Clips</a></li>
     </ul>
 
-    <!-- Контент с двумя колонками -->
-    <div class="flex-grow-1 d-flex mt-3" style="min-height: 0; gap: 15px;">
+    <!-- Контент вкладок -->
+    <div class="tab-content flex-grow-1 mt-3 d-flex flex-column" style="min-height: 0;">
+
+      <!-- ========== ВКЛАДКА IMAGES ========== -->
+      <div class="tab-pane fade show active d-flex flex-grow-1" id="images" style="min-height: 0; gap: 15px;">
 
       <!-- ========== ЛЕВАЯ КОЛОНКА (файловый менеджер) ========== -->
       <div class="d-flex flex-column" style="flex: 1; min-width: 0;">
@@ -77,6 +80,17 @@
 
       </div>
 
+      </div><!-- /ВКЛАДКА IMAGES -->
+
+      <!-- ========== ВКЛАДКА CLIPS ========== -->
+      <div class="tab-pane fade flex-grow-1 d-flex flex-column align-items-center justify-content-center"
+        id="clips">
+        <div style="font-size: 40px;">🎬</div>
+        <div class="text-muted">Вкладка Clips — скоро здесь будет экспорт клипов</div>
+      </div>
+
+    </div><!-- /tab-content -->
+
       <!-- ========== КОНТЕКСТНОЕ МЕНЮ (левая панель) ========== -->
       <div id="contextMenu">
         <div class="dropdown-item" id="ctxAddToBook">📚 Добавить в книгу</div>
@@ -125,9 +139,11 @@
           </div>
         </div>
       </div>
+    </div>
 
       <script src="vendor/bootstrap.bundle.min.js"></script>
-      <script src="js/bookExport.js"></script> 
+      <script src="js/imgsExport.js"></script> 
+      <script src="js/vdsExport.js"></script>
       <script src="js/app.js"></script>
 </body>
 
