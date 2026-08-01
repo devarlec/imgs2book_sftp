@@ -208,19 +208,19 @@ async function fetchServerFolders(setStatus) {
   }, setStatus);
 
   if (!dirs) return null;
-  setStatus(`✅ Загружено папок: ${dirs.length}`, true);
+  setStatus(`✅ Клипов на сервере: ${dirs.length}`, true);
   return dirs;
 }
 
-// Следующий номер папки: max(числовых имён) + 1, но не меньше 1001.
-// Т.е. если папок 1001..1002 ещё нет, а есть только "0"/"1" — создаст 1001.
-function nextFolderName(items) {
-  const nums = (items || [])
-    .map(item => typeof item === 'object' ? item.value : item)
-    .filter(n => /^\d+$/.test(n))
-    .map(Number);
-  const max = nums.length ? Math.max(...nums) : 0;
-  return String(Math.max(max, 1000) + 1);
+// Первый свободный слот в диапазоне 1001..1000+maxClips.
+// Возвращает имя папки ("1001", "1002", ...) или null, если все слоты заняты.
+function findFreeSlot(items, maxClips) {
+  const taken = new Set((items || []).map(item => typeof item === 'object' ? item.value : item));
+  const maxClip = 1000 + Number(maxClips || 0);
+  for (let n = 1001; n <= maxClip; n++) {
+    if (!taken.has(String(n))) return String(n);
+  }
+  return null; // свободных слотов нет
 }
 
 // Модальное окно со списком папок на сервере.
@@ -301,6 +301,18 @@ function showFolderModal(title, items, context) {
       statusEl.textContent = `🔄 Удаление "${value}"...`;
       const done = await runWithSftp(async (cfg) => {
         await window.electronAPI.sftpRmdir(`${cfg.clipPath}/${value}`);
+
+        // Удаляем и mp3 клипа: имя берём из data.json папки, путь — clipsAudioPath
+        const item = currentItems.find(i => i.value === value);
+        const clipName = item && item.name;
+        if (clipName && cfg.clipsAudioPath && /^[a-zA-Z0-9_\-]+$/.test(clipName)) {
+          try {
+            await window.electronAPI.sftpUnlink(`${cfg.clipsAudioPath}/${clipName}.mp3`);
+          } catch (e) {
+            // Файла может не быть (клип без звука) — не считаем ошибкой
+            console.log(`mp3 не удалён (нет файла?): ${e.message}`);
+          }
+        }
         return true;
       }, context.setStatus);
 
@@ -322,9 +334,18 @@ function showFolderModal(title, items, context) {
       }
     }
 
-    // Создание новой папки со следующим номером и перерисовка списка
+    // Создание новой папки: первый свободный слот в диапазоне 1001..1000+maxClips
     async function addFolder() {
-      const nextName = nextFolderName(currentItems);
+      const maxClip = 1000 + Number(context.maxClips || 0);
+      const nextName = findFreeSlot(currentItems, context.maxClips);
+
+      if (!nextName) {
+        const msg = `❌ Лимит слотов достигнут (1001–${maxClip})`;
+        context.setStatus(msg, false);
+        statusEl.textContent = msg;
+        return;
+      }
+
       statusEl.textContent = `🔄 Создание "${nextName}"...`;
 
       const created = await runWithSftp(async (cfg) => {
@@ -509,7 +530,12 @@ function createFileManager(options) {
 
       const validName = /^[a-zA-Z0-9_\-]+$/.test(folderName);
       if (!validName) {
-        alert('❌ Имя папки должно содержать только латиницу, цифры, _ и -');
+        alert('❌ Имя папки должно содержать только латиницу, цифры, _ и - (без пробелов)');
+        return;
+      }
+
+      if (folderName.length > 30) {
+        alert('❌ Имя папки не должно быть длиннее 30 символов');
         return;
       }
 
@@ -550,14 +576,32 @@ function createFileManager(options) {
     const allowed = options.allowedExtensions;
     const validPaths = [];
     const skippedPaths = [];
+    const tooLongPaths = [];
 
     for (const path of paths) {
       const ext = path.split('.').pop().toLowerCase();
-      if (allowed.includes(ext)) {
-        validPaths.push(path);
-      } else {
+      if (!allowed.includes(ext)) {
         skippedPaths.push(path);
+        continue;
       }
+
+      // Имя, которое будет показано в книге (для проверки длины строки)
+      const fileName = path.split('/').pop();
+      const nameNoExt = fileName.replace(/\.[^.]+$/, '');
+      const formattedName = window.VdsExport.transliterate(nameNoExt);
+      const displayName = options.useFormattedName ? formattedName : nameNoExt;
+
+      if (displayName.length > options.nameLimitChars) {
+        tooLongPaths.push(path);
+      } else {
+        validPaths.push(path);
+      }
+    }
+
+    if (tooLongPaths.length > 0) {
+      const names = tooLongPaths.map(p => p.split('/').pop()).join('\n• ');
+      alert(`❌ Имя длиннее ${options.nameLimitChars} символов — не влезет в строку книги.\nПереименуйте файлы:\n\n• ${names}`);
+      return;
     }
 
     if (validPaths.length === 0) {
@@ -590,8 +634,19 @@ function createFileManager(options) {
         }
       }
 
+      // Имя файла и конвертированное имя (для загрузки на сервер и команд)
+      const fileName = path.split('/').pop();
+      const nameNoExt = fileName.replace(/\.[^.]+$/, '');
+      const ext = fileName.split('.').pop().toLowerCase();
+      const formattedName = window.VdsExport.transliterate(nameNoExt) || 'file';
+      const formattedFile = `${formattedName}.${ext}`;
+
       bookList.push({
         path: path,
+        name: fileName,
+        nameNoExt: nameNoExt,
+        formattedName: formattedName,
+        formattedFile: formattedFile,
         dimensions: dims ? dims.dimensions : null,
         dimensionsRaw: dims ? dims.dimensionsRaw : null,
         coefficient: null
@@ -856,12 +911,15 @@ function createFileManager(options) {
       alert('📭 Книга пуста');
       return;
     }
-    if (!serverFolder) {
-      alert('❌ Укажите папку на сервере');
+    // Для Images нужна выбранная папка на сервере; для Clips — тоже,
+    // но текст предупреждения свой (см. options.serverFolderAlert)
+    if (options.requiresServerFolder !== false && !serverFolder) {
+      alert(options.serverFolderAlert || '❌ Укажите папку на сервере');
       return;
     }
     try {
-      await options.onCreate(serverFolder, bookList, setStatus);
+      // Передаём колбэк, который убирает из книги успешно загруженные элементы
+      await options.onCreate(serverFolder, bookList, setStatus, (path) => removeFromBook(path));
     } catch (error) {
       setStatus(`❌ Ошибка: ${error.message}`, false);
     }
@@ -983,6 +1041,9 @@ const imagesManager = createFileManager({
   allowedExtensions: ['jpg', 'jpeg', 'png'],
   hasDimensions: true,
   addLabel: '📚 Добавить в книгу',
+  // В книге картинок показываем оригинальное имя без расширения
+  nameLimitChars: 19,
+  useFormattedName: false,
 
   // Экспорт книги на сервер по SFTP (логика в imgsExport.js)
   onCreate: async (serverFolder, bookList, setStatus) => {
@@ -1019,8 +1080,13 @@ async function selectServerFolderFromServer(setStatus) {
   const dirs = await fetchServerFolders(setStatus);
   if (!dirs) return null; // ошибка подключения/чтения — статус уже выведен
 
-  const clipPath = (await window.electronAPI.getSftpConfig())?.clipPath || '/';
-  return await showFolderModal('📁 Папка на сервере', dirs, { setStatus, clipPath });
+  const sftpConfig = await window.electronAPI.getSftpConfig();
+  const context = {
+    setStatus,
+    clipPath: sftpConfig?.clipPath || '/',
+    maxClips: sftpConfig?.maxClips
+  };
+  return await showFolderModal('📁 Папка на сервере', dirs, context);
 }
 
 // Вкладка Clips — выбор видеоклипов (MP4). Логика экспорта в vdsExport.js
@@ -1040,14 +1106,18 @@ const clipsManager = createFileManager({
   allowedExtensions: ['mp4'],
   hasDimensions: false,
   addLabel: '🎬 Добавить в клипы',
+  // В книге клипов имя латиницей (как в data.json)
+  nameLimitChars: 19,
+  useFormattedName: true,
+  // Папка обязательна — в неё идёт первый клип списка
+  serverFolderAlert: '❌ Выберите папку для первого клипа в списке',
 
   // Выбор папки на сервере из списка (SFTP), а не вводом имени вручную
   selectServerFolder: selectServerFolderFromServer,
 
-  // Экспорт клипов (сейчас заглушка, реализация появится в vdsExport.js)
-  onCreate: async (serverFolder, clipList, setStatus) => {
-    setStatus('🔄 Подготовка клипов...', true);
-    await window.VdsExport.exportClips(serverFolder, clipList, (message) => setStatus(message, true));
+  // Подготовка клипов к загрузке на сервер (логика в vdsExport.js)
+  onCreate: async (serverFolder, clipList, setStatus, removeClip) => {
+    await window.VdsExport.prepareClips(clipList, { setStatus, serverFolder, onUploaded: removeClip });
   }
 });
 

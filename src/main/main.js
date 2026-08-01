@@ -3,6 +3,9 @@ const path = require('path');
 const fs = require('fs');
 const sizeOf = require('image-size');
 
+const { registerSftpHandlers } = require('./sftp');
+const { registerClipHandlers } = require('./clip');
+
 function toPosixPath(p) {
   return p.replace(/\\/g, '/');
 }
@@ -15,9 +18,7 @@ function getAppDir() {
 
 const appDir = toPosixPath(getAppDir());
 const configPath = path.join(appDir, 'config.json');
-const { Client } = require('ssh2');
 
-let sftpClient = null;
 let mainWindow = null;
 
 // ===================== ОБРАБОТКА ОШИБОК =====================
@@ -70,6 +71,17 @@ function getConfig() {
 
 // 📁 Папка, где находится приложение
 ipcMain.handle('get-app-dir', () => appDir);
+
+// ===================== КОНФИГ =====================
+
+ipcMain.handle('get-config', () => {
+  return getConfig();
+});
+
+ipcMain.handle('get-sftp-config', () => {
+  const config = getConfig();
+  return config?.sftp || null;
+});
 
 // ===================== IPC ОБРАБОТЧИКИ =====================
 
@@ -164,290 +176,24 @@ ipcMain.handle('get-image-dimensions', async (event, filePath) => {
   }
 });
 
-// ===================== SFTP =====================
-ipcMain.handle('get-config', () => {
-  return getConfig();
-});
-
-ipcMain.handle('get-sftp-config', () => {
-  const config = getConfig();
-  return config?.sftp || null;
-});
-
-ipcMain.handle('sftp-connect', async (event, config) => {
-  return new Promise((resolve, reject) => {
-    const conn = new Client();
-
-    conn.on('ready', () => {
-      console.log('✅ SFTP подключен');
-      sftpClient = conn;
-      resolve({ success: true });
-    });
-
-    conn.on('error', (err) => {
-      console.error('❌ SFTP ошибка:', err);
-      try {
-        conn.destroy();
-      } catch (e) {
-        console.error('Ошибка очистки соединения:', e.message);
-      }
-
-      let message = err.message;
-      if (err.level === 'client-timeout') {
-        message = 'Таймаут SSH-рукопожатия: сервер не отвечает. Проверьте host/port и доступность порта 22';
-      } else if (err.level === 'client-socket') {
-        message = 'Не удалось установить TCP-соединение. Проверьте host/port';
-      }
-
-      reject({ success: false, message: message });
-    });
-
-    conn.connect({
-      host: config.host,
-      port: config.port || 22,
-      username: config.username,
-      password: config.password,
-      timeout: 15000,
-      readyTimeout: 30000
-    });
-  });
-});
-
-ipcMain.handle('sftp-mkdir', async (event, remotePath) => {
-  return new Promise((resolve, reject) => {
-    if (!sftpClient) {
-      reject(new Error('Нет подключения к SFTP'));
-      return;
-    }
-
-    sftpClient.sftp((err, sftp) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-
-      sftp.mkdir(remotePath, { recursive: true }, (err) => {
-        sftp.end();
-        if (err) {
-          reject(err);
-        } else {
-          console.log(`✅ Папка создана: ${remotePath}`);
-          resolve({ success: true });
-        }
-      });
-    });
-  });
-});
-
-ipcMain.handle('sftp-upload', async (event, localPath, remotePath) => {
-  if (!sftpClient) {
-    throw new Error('Нет подключения к SFTP');
-  }
-
-  const fileBuffer = fs.readFileSync(localPath);
-
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error('Таймаут загрузки (30 сек)'));
-    }, 30000);
-
-    sftpClient.sftp((err, sftp) => {
-      if (err) {
-        clearTimeout(timeout);
-        return reject(err);
-      }
-
-      sftp.writeFile(remotePath, fileBuffer, (err) => {
-        clearTimeout(timeout);
-        sftp.end();
-        if (err) {
-          reject(err);
-        } else {
-          console.log(`✅ Загружено: ${remotePath}`);
-          resolve({ success: true });
-        }
-      });
-    });
-  });
-});
-
-// ===================== ДОБАВЛЕН sftp-disconnect =====================
-ipcMain.handle('sftp-disconnect', async () => {
-  if (sftpClient) {
-    sftpClient.end();
-    sftpClient = null;
-  }
-  return { success: true };
-});
-
-// ===================== СПИСОК ПАПОК НА СЕРВЕРЕ =====================
-// Возвращает список подпапок по заданному пути (используется на вкладке Clips
-// для выбора папки на сервере из выпадающего списка).
-// Каждая запись — объект { value, label }, где value — имя папки,
-// а label — имя папки + значение "name" из её data.json (если есть).
-
-// Читает только первые байты файла и вытаскивает значение ключа "name"
-// (data.json может весить сотни КБ, но нужный ключ всегда в начале файла,
-// поэтому качать весь файл не нужно). При ошибке возвращает null.
-function readNameFromDataJson(sftp, remotePath) {
-  return new Promise((resolve) => {
-    const chunkSize = 4096;
-
-    sftp.open(remotePath, 'r', (err, handle) => {
-      if (err) {
-        // Файла нет / нет доступа — возвращаем null (папка без подписи)
-        resolve(null);
-        return;
-      }
-
-      const buffer = Buffer.alloc(chunkSize);
-      sftp.read(handle, buffer, 0, chunkSize, 0, (readErr, bytesRead) => {
-        sftp.close(handle, () => {});
-        if (readErr) {
-          resolve(null);
-          return;
-        }
-
-        const chunk = buffer.slice(0, bytesRead).toString('utf8');
-        // JSON обрезан, поэтому ищем подстроку, а не парсим целиком
-        const match = chunk.match(/"name"\s*:\s*"([^"]*)"/);
-        resolve(match ? match[1] : null);
-      });
-    });
-  });
-}
-
-ipcMain.handle('sftp-list-dirs', async (event, remotePath) => {
-  return new Promise((resolve, reject) => {
-    if (!sftpClient) {
-      reject(new Error('Нет подключения к SFTP'));
-      return;
-    }
-
-    sftpClient.sftp((err, sftp) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-
-      sftp.readdir(remotePath, async (err, list) => {
-        if (err) {
-          sftp.end();
-          reject(err);
-          return;
-        }
-
-        try {
-          // Отбираем только папки (не файлы) и сортируем по алфавиту
-          const dirs = list
-            .filter(entry => entry.attrs.isDirectory())
-            .map(entry => entry.filename)
-            .sort();
-
-          // Для каждой папки читаем начало data.json и достаём "name" (параллельно)
-          const results = await Promise.all(dirs.map(async (dir) => {
-            const name = await readNameFromDataJson(sftp, `${remotePath}/${dir}/data.json`);
-            return {
-              value: dir,
-              label: name ? `${dir} — ${name}` : dir
-            };
-          }));
-
-          sftp.end();
-          console.log(`📂 Папок в "${remotePath}": ${dirs.length}`);
-          resolve(results);
-        } catch (error) {
-          sftp.end();
-          reject(error);
-        }
-      });
-    });
-  });
-});
-
-// ===================== УДАЛЕНИЕ ПАПКИ НА СЕРВЕРЕ (рекурсивно) =====================
-// ssh2 умеет удалять только пустые папки, поэтому обходим дерево:
-// сначала удаляем файлы и подпапки (снизу вверх), затем саму папку.
-function rmRemoteDirRecursive(sftp, remotePath) {
-  return new Promise((resolve, reject) => {
-    sftp.readdir(remotePath, (err, list) => {
-      if (err) {
-        // Папки уже нет — считаем удалением успешным
-        if (err.code === 2) return resolve();
-        return reject(err);
-      }
-
-      if (!list || list.length === 0) {
-        sftp.rmdir(remotePath, (e) => e ? reject(e) : resolve());
-        return;
-      }
-
-      let pending = list.length;
-      let failed = false;
-
-      const onDone = () => {
-        if (--pending === 0 && !failed) {
-          sftp.rmdir(remotePath, (e) => e ? reject(e) : resolve());
-        }
-      };
-      const onErr = () => {
-        failed = true;
-        onDone();
-      };
-
-      list.forEach(entry => {
-        const fullPath = `${remotePath}/${entry.filename}`;
-        if (entry.attrs.isDirectory()) {
-          rmRemoteDirRecursive(sftp, fullPath).then(onDone, onErr);
-        } else {
-          sftp.unlink(fullPath, () => onDone());
-        }
-      });
-    });
-  });
-}
-
-ipcMain.handle('sftp-rmdir', async (event, remotePath) => {
-  return new Promise((resolve, reject) => {
-    if (!sftpClient) {
-      reject(new Error('Нет подключения к SFTP'));
-      return;
-    }
-
-    sftpClient.sftp((err, sftp) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-
-      rmRemoteDirRecursive(sftp, remotePath)
-        .then(() => {
-          sftp.end();
-          console.log(`🗑️ Папка удалена: ${remotePath}`);
-          resolve({ success: true });
-        })
-        .catch((e) => {
-          sftp.end();
-          reject(e);
-        });
-    });
-  });
-});
-
 // ===================== СОХРАНИТЬ =====================
 
-ipcMain.handle('save-mcfunction', (event, content) => {
+ipcMain.handle('save-mcfunction', (event, content, fileName) => {
   const booksDir = path.join(appDir, 'books');
   if (!fs.existsSync(booksDir)) {
     fs.mkdirSync(booksDir, { recursive: true });
   }
-  const filePath = path.join(booksDir, 'givebook_pictures.mcfunction');
+  // По умолчанию книга картинок; для клипов передаём имя файла
+  const filePath = path.join(booksDir, fileName || 'givebook_pictures.mcfunction');
   fs.writeFileSync(filePath, content, 'utf8');
   console.log(`✅ mcfunction сохранён: ${filePath}`);
   return filePath;
 });
 
 // ===================== ЗАПУСК =====================
+
+registerSftpHandlers();
+registerClipHandlers();
 
 app.whenReady().then(createWindow);
 

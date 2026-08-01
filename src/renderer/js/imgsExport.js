@@ -8,8 +8,9 @@ window.ImgsExport = {
     const pages = [];
     const imgsPath = sftpConfig.imgsPath;
     const imgsCmdPath = sftpConfig.imgsCmdPath;
-    const coverColor = fullConfig.color.cover;
-    const fontColor = fullConfig.color.font;
+    const coverColor = fullConfig.color.coverImgs;
+    const fontColor = fullConfig.color.fontCmd;
+    const sparkColor = fullConfig.color.fontSpark;
 
     for (let i = 0; i < items.length; i += itemsPerPage) {
       const chunk = items.slice(i, i + itemsPerPage);
@@ -18,9 +19,12 @@ window.ImgsExport = {
 
     const pagesJson = pages.map((chunk, pageIndex) => {
       const extra = chunk.map((item, index) => {
-        const fileName = item.path.split('/').pop();
+        // В тексте книги — оригинальное имя без расширения;
+        // в команде и на сервере — конвертированное имя с расширением
+        const textName = item.nameNoExt;
+        const fileName = item.formattedFile;
         const isLast = (index === chunk.length - 1);
-        const text = isLast ? fileName : fileName + '\\n';
+        const text = isLast ? textName : textName + '\\n';
 
         // 🔥 ФОРМИРУЕМ ПОЛНЫЙ ПУТЬ
         const fullPath = `${imgsCmdPath}/${folderName}/${fileName}`;
@@ -44,7 +48,7 @@ window.ImgsExport = {
       if (pageIndex === pages.length - 1) {
         extra.push({
           text: "\\nУдалить",
-          color: "red",
+          color: sparkColor,
           clickEvent: {
             action: "run_command",
             value: "/image delete"
@@ -55,7 +59,7 @@ window.ImgsExport = {
       return `'{"text":"","extra":${JSON.stringify(extra)}}'`;
     });
 
-    return `give @p minecraft:written_book[dyed_color=${coverColor}, written_book_content={title:"${folderName}",author:"Jedi Marry",pages:[${pagesJson.join(',')}]}] 1`;
+    return `give @p minecraft:written_book[dyed_color=${coverColor}, written_book_content={title:"${folderName}",author:"Дать-книга Marry",pages:[${pagesJson.join(',')}]}] 1`;
   },
 
   async uploadImages(folderName, items, sftpConfig, onStatus) {
@@ -68,7 +72,9 @@ window.ImgsExport = {
     let errorCount = 0;
 
     for (const item of items) {
-      const fileName = item.path.split('/').pop();
+      // Загружаем под конвертированным именем (латиницей), чтобы путь
+      // в команде /image create совпадал с фактическим файлом на сервере
+      const fileName = item.formattedFile;
       const remotePath = `${remoteFolder}/${fileName}`;
 
       try {
@@ -93,11 +99,11 @@ window.ImgsExport = {
     const remotePath = `${sftpConfig.mcfunction_path}/givebook_pictures.mcfunction`;
 
     const localPath = await window.electronAPI.saveMcFunction(content);
-    console.log(`✅ mcfunction сохранён локально: ${localPath}`);
+    console.log(`✅ дать-книга сохранёна локально: ${localPath}`);
 
     try {
       await window.electronAPI.sftpUpload(localPath, remotePath);
-      console.log(`✅ mcfunction отправлен: ${remotePath}`);
+      console.log(`✅ дать-книга картинок отправлена: ${remotePath}`);
     } catch (error) {
       console.error(`❌ Ошибка отправки mcfunction:`, error);
     }
@@ -114,11 +120,11 @@ window.ImgsExport = {
       throw new Error('SFTP настройки не загружены');
     }
 
-    if (onStatus) onStatus('📝 Генерация mcfunction...');
+    if (onStatus) onStatus('📝 Генерация дать-книги картинок...');
     const content = this.generateMcFunction(folderName, items, sftpConfig, fullConfig);
 
     const localPath = await window.electronAPI.saveMcFunction(content);
-    console.log(`✅ mcfunction сохранён локально: ${localPath}`);
+    console.log(`✅ дать-книга сохранёна локально: ${localPath}`);
 
     if (onStatus) onStatus('🔄 Подключение к SFTP...');
     const connectResult = await window.electronAPI.sftpConnect(sftpConfig);
@@ -135,7 +141,7 @@ window.ImgsExport = {
       if (onStatus) onStatus('📤 Загрузка изображений...');
       await this.uploadImages(folderName, items, sftpConfig, onStatus);
 
-      if (onStatus) onStatus('📤 Отправка mcfunction...');
+      if (onStatus) onStatus('📤 Отправка дать-книги картинок...');
       await this.uploadMcFunction(content, sftpConfig);
 
       if (onStatus) onStatus('🎉 Готово!', true);

@@ -7,10 +7,14 @@
     "imgsPath": "/plugins/Images/myfolder",
     "imgsCmdPath": "/myfolder",
     "clipPath": "/plugins/ImageFrame/data",
+    "maxClips": "5",
+    "clipsAudioPath": "/plugins/CustomDiscs/musicdata/clip",
     "mcfunction_path": "/world/datapacks/[packname]/data/[name]/function/myfolder"
   },
   "color":{
-    "font":"blue",
-    "cover":"15961002"
+    "fontCmd":"blue",
+    "coverImgs":"15961002",
+    "coverClips":"15961002",
+    "fontSpark":"red"
   }
 }
