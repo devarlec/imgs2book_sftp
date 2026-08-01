@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Обработка клипов
   clipProcess: (inputPath) => ipcRenderer.invoke('clip-process', inputPath),
+  clipDuration: (inputPath) => ipcRenderer.invoke('clip-duration', inputPath),
   clipFingerprint: (filePath) => ipcRenderer.invoke('clip-fingerprint', filePath),
   clipCacheExists: (cachePath) => ipcRenderer.invoke('clip-cache-exists', cachePath),
   clipZip: (opts) => ipcRenderer.invoke('clip-zip', opts),

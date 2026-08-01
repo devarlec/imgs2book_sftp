@@ -609,6 +609,38 @@ function createFileManager(options) {
       return;
     }
 
+    // Проверка длительности клипов (mp4): длиннее maxtimeClip — не добавляем
+    if (options.checkClipDuration && validPaths.length > 0) {
+      const sftpConfig = await window.electronAPI.getSftpConfig();
+      const maxMinutes = Number(sftpConfig?.maxtimeClip || 0);
+      const maxSeconds = maxMinutes * 60;
+
+      const filtered = [];
+      const tooLongDurations = [];
+      for (const path of validPaths) {
+        try {
+          const info = await window.electronAPI.clipDuration(path);
+          if (info && maxSeconds > 0 && info.seconds > maxSeconds) {
+            tooLongDurations.push({ name: path.split('/').pop(), seconds: info.seconds });
+          } else {
+            filtered.push(path);
+          }
+        } catch (e) {
+          // Не удалось определить длительность — пускаем в книгу
+          filtered.push(path);
+        }
+      }
+
+      validPaths.length = 0;
+      validPaths.push(...filtered);
+
+      if (tooLongDurations.length > 0) {
+        const names = tooLongDurations.map(x => `${x.name} (${(x.seconds / 60).toFixed(1)} мин)`).join('\n• ');
+        alert(`❌ Не добавлены: длительность больше ${maxMinutes} мин:\n\n• ${names}`);
+      }
+      if (validPaths.length === 0) return;
+    }
+
     if (skippedPaths.length > 0) {
       const skippedNames = skippedPaths.map(p => p.split('/').pop()).join('\n• ');
       if (!confirm(`⚠️ Следующие файлы будут пропущены:\n\n• ${skippedNames}\n\nПродолжить?`)) {
@@ -1109,6 +1141,8 @@ const clipsManager = createFileManager({
   // В книге клипов имя латиницей (как в data.json)
   nameLimitChars: 19,
   useFormattedName: true,
+  // mp4 длиннее maxtimeClip мин не добавляем
+  checkClipDuration: true,
   // Папка обязательна — в неё идёт первый клип списка
   serverFolderAlert: '❌ Выберите папку для первого клипа в списке',
 

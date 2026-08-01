@@ -8,6 +8,7 @@
     "imgsCmdPath": "/myfolder",
     "clipPath": "/plugins/ImageFrame/data",
     "maxClips": "5",
+    "maxtimeClip": "6",
     "clipsAudioPath": "/plugins/CustomDiscs/musicdata/clip",
     "mcfunction_path": "/world/datapacks/[packname]/data/[name]/function/myfolder"
   },

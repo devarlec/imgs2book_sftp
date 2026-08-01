@@ -110,6 +110,25 @@ async function handleClipProcess(event, inputPath) {
   };
 }
 
+// ===================== ДЛИТЕЛЬНОСТЬ ВИДЕО =====================
+// Запускаем ffmpeg только с -i (без выхода): в stderr он выводит
+// "Duration: HH:MM:SS.ss". Возвращает длительность в секундах.
+function handleClipDuration(event, inputPath) {
+  return new Promise((resolve, reject) => {
+    execFile(ffmpegPath, ['-i', inputPath], { maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+      // ffmpeg без выходного файла завершится ошибкой, но метаданные уже выведены
+      const text = `${stderr || ''}\n${stdout || ''}`;
+      const match = text.match(/Duration:\s*(\d+):(\d+):(\d+\.?\d*)/);
+      if (!match) {
+        reject(new Error('Не удалось определить длительность видео'));
+        return;
+      }
+      const seconds = parseInt(match[1]) * 3600 + parseInt(match[2]) * 60 + parseFloat(match[3]);
+      resolve({ seconds });
+    });
+  });
+}
+
 // ===================== ОТПЕЧАТОК ИСТОЧНИКА (кэш) =====================
 
 function handleClipFingerprint(event, filePath) {
@@ -185,6 +204,7 @@ function handleClipUnzip(event, zipPath) {
 
 function registerClipHandlers() {
   ipcMain.handle('clip-process', handleClipProcess);
+  ipcMain.handle('clip-duration', handleClipDuration);
   ipcMain.handle('clip-fingerprint', handleClipFingerprint);
   ipcMain.handle('clip-cache-exists', handleClipCacheExists);
   ipcMain.handle('clip-zip', handleClipZip);
