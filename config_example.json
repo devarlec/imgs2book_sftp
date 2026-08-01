@@ -4,8 +4,9 @@
     "port": 7777,
     "username": "user",
     "password": "password",
-    "basePath": "/plugins/Images/myfolder",
-    "pluginPath": "/myfolder",
+    "imgsPath": "/plugins/Images/myfolder",
+    "imgsCmdPath": "/myfolder",
+    "clipPath": "/plugins/ImageFrame/data",
     "mcfunction_path": "/world/datapacks/[packname]/data/[name]/function/myfolder"
   },
   "color":{

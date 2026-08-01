@@ -7,8 +7,15 @@ body {
 }
 
 /* ===== ВКЛАДКИ ===== */
-.tab-content > .tab-pane.active.d-flex {
-  display: flex;
+/* Bootstrap-класс .d-flex имеет display:flex !important и перебивает
+   правило .tab-pane{display:none}, поэтому неактивная вкладка не скрывалась
+   и обе панели делили высоту пополам. Переопределяем с !important. */
+.tab-content > .tab-pane {
+  display: none !important;
+}
+
+.tab-content > .tab-pane.active {
+  display: flex !important;
 }
 
 /* ===== ФАЙЛОВЫЙ МЕНЕДЖЕР ===== */
@@ -98,7 +105,8 @@ body {
 }
 
 /* ===== СПИСОК ФАЙЛОВ ===== */
-#fileListContainer {
+/* Общий класс для обеих вкладок (Images и Clips) */
+.fm-file-list-container {
   background: white;
   border-radius: 8px;
   border: 1px solid #dee2e6;
@@ -108,7 +116,7 @@ body {
   flex-shrink: 1;
 }
 
-#fileList {
+.fm-file-list {
   padding: 0;
   width: 100%;
 }
@@ -129,14 +137,15 @@ body {
 /* ========================================================= */
 /* ===== СТИЛИ ДЛЯ КНИГИ (ПРАВАЯ КОЛОНКА) ===== */
 /* ========================================================= */
-#bookListContainer {
+/* Общие классы для обеих вкладок (Images и Clips) */
+.fm-book-list-container {
   background: #f8f9fa;
   border-radius: 8px;
   border: 1px solid #dee2e6;
   padding: 8px;
 }
 
-#bookList {
+.fm-book-list {
   min-height: 100px;
 }
 
@@ -230,17 +239,79 @@ body {
 }
 
 /* ===== ИНФОРМАЦИЯ О ФАЙЛЕ (внизу правой колонки) ===== */
-#fileInfoPanel {
+/* Общий класс для обеих вкладок (Images и Clips) */
+.fm-file-info-panel {
   font-size: 13px;
   color: #495057;
 }
 
-#fileInfoPanel .info-item {
+.fm-file-info-panel .info-item {
   padding: 4px 0;
   border-bottom: 1px solid #f0f0f0;
 }
 
-#fileInfoPanel .info-label {
+.fm-file-info-panel .info-label {
   font-weight: 600;
   color: #6c757d;
+}
+
+/* ===== СПИСОК ПАПОК НА СЕРВЕРЕ (модальное окно, вкладка Clips) ===== */
+#folderList {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.folder-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid #f0f0f0;
+  cursor: pointer;
+  transition: background 0.15s;
+  user-select: none;
+}
+
+.folder-item:last-child {
+  border-bottom: none;
+}
+
+.folder-item:hover {
+  background: #f0f0f0;
+}
+
+.folder-item.selected {
+  background: #0d6efd !important;
+}
+
+.folder-item.selected .folder-name {
+  color: white;
+}
+
+.folder-name {
+  flex: 1;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: 10px;
+}
+
+.folder-del {
+  cursor: pointer;
+  color: #dc3545;
+  font-weight: bold;
+  background: none;
+  border: none;
+  padding: 0 6px;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.folder-del:hover {
+  color: #a71d2a;
+  transform: scale(1.2);
 }

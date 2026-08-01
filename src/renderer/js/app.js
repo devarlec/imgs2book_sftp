@@ -1,32 +1,30 @@
 // ============================================================
-// app.js — файловый менеджер с книгой
+// app.js — файловый менеджер с книгой (переиспользуемая фабрика)
 // ============================================================
+//
+// Логика файлового менеджера вынесена в фабрику createFileManager(),
+// чтобы одна и та же функциональность работала на двух вкладках:
+//
+//   • Images — выбор изображений (JPG/JPEG/PNG) для Minecraft-книг;
+//   • Clips  — выбор видеоклипов (MP4) для экспорта клипов.
+//
+// Каждая вкладка создаёт свой экземпляр: у каждого собственные
+// currentPath, selectedItems, bookList и serverFolder. Общими остаются
+// только контекстное меню, модальные окна и клавиша Delete — они
+// работают с "активным" экземпляром (activeManager), который меняется
+// при переключении вкладок.
+// ------------------------------------------------------------
 
-let currentPath = '/';
-let selectedItems = [];
-let bookList = []; // массив объектов { path, dimensions }
+// ---------------------- ОБЩИЕ УТИЛИТЫ ----------------------
 
-const fileList = document.getElementById('fileList');
-const browseBtn = document.getElementById('browseBtn');
-const backBtn = document.getElementById('backBtn');
-const refreshBtn = document.getElementById('refreshBtn');
-const addToBookBtn = document.getElementById('addToBookBtn');
-const clearBookBtn = document.getElementById('clearBookBtn');
-const contextMenu = document.getElementById('contextMenu');
-const fileInfoPanel = document.getElementById('fileInfoPanel');
-
-const serverFolderBadge = document.getElementById('serverFolderBadge');
-let serverFolder = null; // Хранит имя папки на сервере
-
-const createBookBtn = document.getElementById('createBookBtn');
-
-// ===================== СТАТУС =====================
-function setStatus(text, isSuccess = true) {
-  const color = isSuccess ? '#28a745' : '#dc3545';
-  fileInfoPanel.innerHTML = `<p class="text-muted small mb-0" style="color: ${color};">${text}</p>`;
+// Форматирование размера файла в читаемый вид (B / KB / MB)
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
-// ===================== МОДАЛЬНОЕ ОКНО =====================
+// ===================== МОДАЛЬНОЕ ОКНО (текст) =====================
 let inputModalInstance = null;
 
 function showInputModal(title, placeholder, defaultValue = '') {
@@ -48,6 +46,7 @@ function showInputModal(title, placeholder, defaultValue = '') {
       inputModalInstance = new bootstrap.Modal(modalElement);
     }
 
+    // Клонируем кнопки, чтобы старые обработчики не срабатывали повторно
     const newConfirmBtn = confirmBtn.cloneNode(true);
     confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
 
@@ -94,7 +93,7 @@ function showInputModal(title, placeholder, defaultValue = '') {
   });
 }
 
-// ===================== МОДАЛЬНОЕ ОКНО ДЛЯ ЧИСЛА =====================
+// ===================== МОДАЛЬНОЕ ОКНО (число) =====================
 let numberModalInstance = null;
 
 function showNumberModal(title, defaultValue = '') {
@@ -168,354 +167,248 @@ function showNumberModal(title, defaultValue = '') {
   });
 }
 
-// ===================== ПАПКА НА СЕРВЕРЕ =====================
-async function selectServerFolder() {
-  const folderName = await showInputModal(
-    '📁 Папка на сервере',
-    'Введите имя папки (только латиница, без пробелов):',
-    serverFolder || ''
-  );
+// ============================================================
+// ВЫБОР ПАПКИ НА СЕРВЕРЕ (вкладка Clips)
+// ============================================================
+// Модальное окно со списком папок: выбор папки, удаление папки,
+// создание новой папки с авто-номером. Все операции SFTP короткие:
+// подключение → действие → отключение.
 
-  if (folderName === null) return; // Отмена
-
-  const validName = /^[a-zA-Z0-9_\-]+$/.test(folderName);
-  if (!validName) {
-    alert('❌ Имя папки должно содержать только латиницу, цифры, _ и -');
-    return;
+// Общая обвязка: подключаемся по SFTP, выполняем действие, отключаемся.
+// При любой ошибке возвращает null и пишет статус в инфо-панель.
+async function runWithSftp(action, setStatus) {
+  const sftpConfig = await window.electronAPI.getSftpConfig();
+  if (!sftpConfig || !sftpConfig.host) {
+    alert('❌ SFTP настройки не загружены (config.json)');
+    return null;
   }
 
-  if (folderName.trim() === '') {
-    alert('❌ Имя папки не может быть пустым');
-    return;
-  }
-
-  serverFolder = folderName.trim();
-  updateServerFolderDisplay();
-}
-
-function updateServerFolderDisplay() {
-  if (serverFolder) {
-    serverFolderBadge.textContent = serverFolder;
-    serverFolderBadge.className = 'badge bg-success';
-    serverFolderBadge.style.cursor = 'pointer';
-    serverFolderBadge.style.padding = '6px 14px';
-    serverFolderBadge.style.fontSize = '13px';
-  } else {
-    serverFolderBadge.textContent = 'не выбрана';
-    serverFolderBadge.className = 'badge bg-primary';
-    serverFolderBadge.style.cursor = 'pointer';
-    serverFolderBadge.style.padding = '6px 14px';
-    serverFolderBadge.style.fontSize = '13px';
+  try {
+    setStatus(`🔄 Подключение к ${sftpConfig.host}...`, true);
+    const connectResult = await window.electronAPI.sftpConnect(sftpConfig);
+    if (!connectResult.success) {
+      setStatus(`❌ Не удалось подключиться: ${connectResult.message}`, false);
+      return null;
+    }
+    return await action(sftpConfig);
+  } catch (error) {
+    setStatus(`❌ Ошибка: ${error.message}`, false);
+    return null;
+  } finally {
+    await window.electronAPI.sftpDisconnect();
   }
 }
 
-// ===================== КНИГА =====================
+// Загружает список папок с подписями из data.json ({ value, label }).
+// Возвращает null при ошибке.
+async function fetchServerFolders(setStatus) {
+  const dirs = await runWithSftp(async (cfg) => {
+    setStatus(`📂 Загрузка папок из "${cfg.clipPath}"...`, true);
+    return await window.electronAPI.sftpListDirs(cfg.clipPath);
+  }, setStatus);
 
-async function addToBook(paths) {
-  if (!paths || paths.length === 0) {
-    alert('Нет элементов для добавления');
-    return;
-  }
+  if (!dirs) return null;
+  setStatus(`✅ Загружено папок: ${dirs.length}`, true);
+  return dirs;
+}
 
-  const allowedExtensions = ['jpg', 'jpeg', 'png'];
-  const validPaths = [];
-  const skippedPaths = [];
+// Следующий номер папки: max(числовых имён) + 1, но не меньше 1001.
+// Т.е. если папок 1001..1002 ещё нет, а есть только "0"/"1" — создаст 1001.
+function nextFolderName(items) {
+  const nums = (items || [])
+    .map(item => typeof item === 'object' ? item.value : item)
+    .filter(n => /^\d+$/.test(n))
+    .map(Number);
+  const max = nums.length ? Math.max(...nums) : 0;
+  return String(Math.max(max, 1000) + 1);
+}
 
-  for (const path of paths) {
-    const ext = path.split('.').pop().toLowerCase();
-    if (allowedExtensions.includes(ext)) {
-      validPaths.push(path);
-    } else {
-      skippedPaths.push(path);
+// Модальное окно со списком папок на сервере.
+// Возвращает выбранное имя папки (value) или null при отмене.
+// context = { setStatus, clipPath }
+let folderModalInstance = null;
+
+function showFolderModal(title, items, context) {
+  return new Promise((resolve) => {
+    const modalElement = document.getElementById('folderModal');
+    const folderListEl = document.getElementById('folderList');
+    const addBtn = document.getElementById('folderAddBtn');
+    const selectBtn = document.getElementById('folderSelectBtn');
+    const modalLabel = document.getElementById('folderModalLabel');
+    const statusEl = document.getElementById('folderStatus');
+    const closeBtn = modalElement.querySelector('.btn-close');
+    const cancelBtn = modalElement.querySelector('.btn-secondary');
+
+    let currentItems = items || [];
+    let selectedValue = null;
+
+    modalElement.removeAttribute('inert');
+    modalLabel.textContent = title;
+    statusEl.textContent = '';
+
+    // Проверка, что имя папки безопасно (без "/", ".." и пробелов)
+    function isSafeFolderName(name) {
+      return /^[a-zA-Z0-9_\-]+$/.test(name);
     }
-  }
 
-  if (validPaths.length === 0) {
-    alert('❌ Нет подходящих изображений\n\nДопустимые форматы: JPG, JPEG, PNG');
-    return;
-  }
+    // Отрисовка списка папок (строки пересоздаются каждый раз,
+    // поэтому старые обработчики не накапливаются)
+    function renderList() {
+      folderListEl.innerHTML = '';
+      if (!currentItems || currentItems.length === 0) {
+        folderListEl.innerHTML = '<div class="text-muted text-center p-3">Папок нет</div>';
+        return;
+      }
 
-  if (skippedPaths.length > 0) {
-    const skippedNames = skippedPaths.map(p => p.split('/').pop()).join('\n• ');
-    if (!confirm(`⚠️ Следующие файлы будут пропущены (не JPG/PNG):\n\n• ${skippedNames}\n\nПродолжить добавление изображений?`)) {
-      return;
-    }
-  }
+      currentItems.forEach(item => {
+        const value = typeof item === 'object' ? item.value : item;
+        const label = typeof item === 'object' ? item.label : item;
 
-  let added = 0;
-  for (const path of validPaths) {
-    const exists = bookList.some(item => item.path === path);
-    if (!exists) {
-      try {
-        const info = await window.electronAPI.getImageDimensions(path);
-        bookList.push({
-          path: path,
-          dimensions: info ? `${info.a}×${info.b}` : null,
-          dimensionsRaw: info ? { width: info.width, height: info.height } : null,
-          coefficient: null
+        const row = document.createElement('div');
+        row.className = 'folder-item' + (selectedValue === value ? ' selected' : '');
+        row.dataset.value = value;
+        row.innerHTML = `<span class="folder-name" title="${value}">📁 ${label}</span>
+          <button class="folder-del" title="Удалить">✕</button>`;
+
+        // Клик по строке — выбор папки
+        row.addEventListener('click', (e) => {
+          if (e.target.classList.contains('folder-del')) return;
+          selectedValue = value;
+          folderListEl.querySelectorAll('.folder-item').forEach(r => r.classList.remove('selected'));
+          row.classList.add('selected');
         });
-        added++;
-      } catch (e) {
-        console.error('Ошибка получения размеров для:', path, e);
-      }
+
+        // Кнопка удаления папки
+        row.querySelector('.folder-del').addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await deleteFolder(value);
+        });
+
+        folderListEl.appendChild(row);
+      });
     }
-  }
 
-  if (added === 0) {
-    alert('Все выбранные изображения уже в книге');
-  } else {
-    renderBookList();
-    updateBookCount();
-  }
-}
-
-function removeFromBook(pathToRemove) {
-  bookList = bookList.filter(item => item.path !== pathToRemove);
-  renderBookList();
-  updateBookCount();
-}
-
-function clearBook() {
-  if (bookList.length === 0) return;
-  if (confirm('Очистить всю книгу?')) {
-    bookList = [];
-    renderBookList();
-    updateBookCount();
-  }
-}
-
-function renderBookList() {
-  const container = document.getElementById('bookList');
-
-  if (bookList.length === 0) {
-    container.innerHTML = '<div class="book-empty">📭 Список пуст</div>';
-    return;
-  }
-
-  container.innerHTML = bookList.map((item, index) => {
-    const name = item.path.split('/').pop() || item.path;
-    const dims = item.dimensions ? `<span class="book-dimensions">${item.dimensions}</span>` : '';
-    const value = item.coefficient !== undefined && item.coefficient !== null ? item.coefficient : '';
-    return `
-      <div class="book-item" data-path="${item.path}" data-index="${index}">
-        <span class="path" title="${item.path}">${name}</span>
-        ${dims}
-        <span class="book-value" data-index="${index}">${value || '—'}</span>
-        <button class="remove-btn" data-path="${item.path}">✕</button>
-      </div>
-    `;
-  }).join('');
-
-  document.querySelectorAll('.book-item .remove-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      removeFromBook(btn.dataset.path);
-    });
-  });
-
-  document.querySelectorAll('.book-value').forEach(el => {
-    el.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const index = parseInt(el.dataset.index);
-      const item = bookList[index];
-      if (!item) return;
-
-      const currentValue = item.coefficient || '';
-      const newValue = await showNumberModal(
-        `Коэффициент для ${item.path.split('/').pop()}`,
-        currentValue
-      );
-
-      if (newValue === null) return;
-
-      item.coefficient = newValue;
-
-      if (item.dimensionsRaw) {
-        const scale = newValue / 100;
-        const newWidth = Math.floor(item.dimensionsRaw.width * scale);
-        const newHeight = Math.floor(item.dimensionsRaw.height * scale);
-        const a = Math.floor(newWidth / 128);
-        const b = Math.floor(newHeight / 128);
-        item.dimensions = `${a}×${b}`;
+    // Удаление папки на сервере (с подтверждением и перерисовкой списка)
+    async function deleteFolder(value) {
+      if (!isSafeFolderName(value)) {
+        alert('❌ Некорректное имя папки');
+        return;
+      }
+      if (!confirm(`Удалить папку "${value}" на сервере?\n\n${context.clipPath}/${value}\n\nЭто действие необратимо!`)) {
+        return;
       }
 
-      renderBookList();
-    });
-  });
+      statusEl.textContent = `🔄 Удаление "${value}"...`;
+      const done = await runWithSftp(async (cfg) => {
+        await window.electronAPI.sftpRmdir(`${cfg.clipPath}/${value}`);
+        return true;
+      }, context.setStatus);
 
-  document.querySelectorAll('.book-item .path').forEach(el => {
-    el.addEventListener('dblclick', async () => {
-      const path = el.closest('.book-item').dataset.path;
-      try {
-        const info = await window.electronAPI.readFileInfo(path);
-        if (info.isDirectory) {
-          loadDirectory(path);
-        }
-      } catch (error) {
-        console.error('Ошибка:', error);
+      if (!done) {
+        statusEl.textContent = '';
+        return;
       }
-    });
-  });
-}
 
-function updateBookCount() {
-  document.getElementById('bookCount').textContent = bookList.length;
-}
+      context.setStatus(`✅ Папка "${value}" удалена`, true);
+      statusEl.textContent = `✅ Папка "${value}" удалена`;
+      if (selectedValue === value) selectedValue = null;
 
-// ===================== ИНФОРМАЦИЯ О ФАЙЛЕ =====================
-
-async function showFileInfo(path) {
-  try {
-    const info = await window.electronAPI.readFileInfo(path);
-    const size = info.isDirectory ? '—' : formatSize(info.size);
-    fileInfoPanel.innerHTML = `<p class="text-muted small mb-0">${info.name} ${size}</p>`;
-  } catch (error) {
-    fileInfoPanel.innerHTML = `<p class="text-muted small mb-0">❌ Ошибка: ${error.message}</p>`;
-  }
-}
-
-// ===================== ОСНОВНАЯ ЛОГИКА =====================
-
-async function loadDirectory(path) {
-  try {
-    const items = await window.electronAPI.readDirectory(path);
-    currentPath = path;
-    renderItems(items);
-    clearSelection();
-  } catch (error) {
-    alert('Ошибка: ' + error.message);
-  }
-}
-
-function renderItems(items) {
-  if (!items || items.length === 0) {
-    fileList.innerHTML = '<div class="text-center text-muted p-4">Папка пуста</div>';
-    return;
-  }
-
-  fileList.innerHTML = items.map(item => `
-    <div class="file-item" 
-         data-path="${item.path}" 
-         data-isdir="${item.isDirectory}" 
-         data-name="${item.name}">
-      <span class="name">
-        ${item.isDirectory ? '📁' : '📄'} ${item.name}
-      </span>
-      <span class="size">${item.isDirectory ? '' : formatSize(item.size)}</span>
-    </div>
-  `).join('');
-
-  document.querySelectorAll('.file-item[data-isdir="true"]').forEach(el => {
-    el.addEventListener('dblclick', () => {
-      loadDirectory(el.dataset.path);
-    });
-  });
-
-  document.querySelectorAll('.file-item').forEach(el => {
-    el.addEventListener('click', (e) => {
-      if (e.ctrlKey || e.metaKey) {
-        el.classList.toggle('selected');
+      const fresh = await fetchServerFolders(context.setStatus);
+      if (fresh) {
+        currentItems = fresh;
+        renderList();
       } else {
-        document.querySelectorAll('.file-item.selected').forEach(item => {
-          item.classList.remove('selected');
-        });
-        el.classList.add('selected');
+        statusEl.textContent = '❌ Не удалось обновить список';
       }
-
-      updateSelectedItems();
-
-      if (selectedItems.length === 1) {
-        showFileInfo(selectedItems[0].path);
-      } else if (selectedItems.length > 1) {
-        fileInfoPanel.innerHTML = `<p class="text-muted small mb-0">✅ Выбрано ${selectedItems.length} элементов</p>`;
-      } else {
-        fileInfoPanel.innerHTML = '<p class="text-muted small mb-0">Выберите файл для просмотра</p>';
-      }
-    });
-
-    el.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-
-      if (!el.classList.contains('selected')) {
-        document.querySelectorAll('.file-item.selected').forEach(item => {
-          item.classList.remove('selected');
-        });
-        el.classList.add('selected');
-        updateSelectedItems();
-      }
-
-      showContextMenu(e.clientX, e.clientY);
-    });
-  });
-}
-
-function updateSelectedItems() {
-  const selected = document.querySelectorAll('.file-item.selected');
-  selectedItems = Array.from(selected).map(el => ({
-    path: el.dataset.path,
-    name: el.dataset.name,
-    isDirectory: el.dataset.isdir === 'true'
-  }));
-}
-
-function clearSelection() {
-  document.querySelectorAll('.file-item.selected').forEach(el => {
-    el.classList.remove('selected');
-  });
-  selectedItems = [];
-  fileInfoPanel.innerHTML = '<p class="text-muted small mb-0">Выберите файл для просмотра</p>';
-}
-
-// ===================== КНОПКИ =====================
-
-browseBtn.addEventListener('click', async () => {
-  try {
-    const folderPath = await window.electronAPI.browseFolder();
-    if (folderPath) {
-      loadDirectory(folderPath);
     }
-  } catch (error) {
-    alert('Ошибка: ' + error.message);
-  }
-});
 
-backBtn.addEventListener('click', () => {
-  if (currentPath === '/' || /^[a-zA-Z]:\/?$/.test(currentPath)) {
-    alert('Вы уже в корневой папке');
-    return;
-  }
-  const parts = currentPath.split('/');
-  parts.pop();
-  let parent = parts.join('/') || '/';
-  if (/^[a-zA-Z]:$/.test(parent)) parent += '/';
-  loadDirectory(parent);
-});
+    // Создание новой папки со следующим номером и перерисовка списка
+    async function addFolder() {
+      const nextName = nextFolderName(currentItems);
+      statusEl.textContent = `🔄 Создание "${nextName}"...`;
 
-refreshBtn.addEventListener('click', () => {
-  loadDirectory(currentPath);
-});
+      const created = await runWithSftp(async (cfg) => {
+        await window.electronAPI.sftpMkdir(`${cfg.clipPath}/${nextName}`);
+        return true;
+      }, context.setStatus);
 
-addToBookBtn.addEventListener('click', () => {
-  if (selectedItems.length === 0) {
-    alert('Сначала выберите файлы/папки (клик или Ctrl+клик)');
-    return;
-  }
-  const paths = selectedItems.map(item => item.path);
-  addToBook(paths);
-});
+      if (!created) {
+        statusEl.textContent = '';
+        return;
+      }
 
-clearBookBtn.addEventListener('click', clearBook);
+      context.setStatus(`✅ Папка "${nextName}" создана`, true);
+      statusEl.textContent = `✅ Папка "${nextName}" создана`;
+      selectedValue = nextName;
 
-// ===================== ФОРМАТИРОВАНИЕ =====================
+      const fresh = await fetchServerFolders(context.setStatus);
+      if (fresh) {
+        currentItems = fresh;
+        renderList();
+      } else {
+        statusEl.textContent = '❌ Не удалось обновить список';
+      }
+    }
 
-function formatSize(bytes) {
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    if (!folderModalInstance) {
+      folderModalInstance = new bootstrap.Modal(modalElement);
+    }
+
+    // Клонируем кнопки, чтобы старые обработчики не срабатывали повторно
+    const newSelectBtn = selectBtn.cloneNode(true);
+    selectBtn.parentNode.replaceChild(newSelectBtn, selectBtn);
+
+    const newAddBtn = addBtn.cloneNode(true);
+    addBtn.parentNode.replaceChild(newAddBtn, addBtn);
+
+    const newCloseBtn = closeBtn.cloneNode(true);
+    closeBtn.parentNode.replaceChild(newCloseBtn, closeBtn);
+
+    const newCancelBtn = cancelBtn.cloneNode(true);
+    cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
+
+    let resolved = false;
+
+    function resolveValue(value) {
+      if (!resolved) {
+        resolved = true;
+        folderModalInstance.hide();
+        resolve(value);
+      }
+    }
+
+    newSelectBtn.addEventListener('click', () => {
+      if (!selectedValue) {
+        alert('Сначала выберите папку');
+        return;
+      }
+      resolveValue(selectedValue);
+    });
+
+    newAddBtn.addEventListener('click', () => addFolder());
+    newCloseBtn.addEventListener('click', () => resolveValue(null));
+    newCancelBtn.addEventListener('click', () => resolveValue(null));
+
+    modalElement.addEventListener('hidden.bs.modal', () => {
+      modalElement.setAttribute('inert', '');
+      if (!resolved) {
+        resolveValue(null);
+      }
+    });
+
+    renderList();
+    folderModalInstance.show();
+    setTimeout(() => {
+      folderListEl.focus();
+    }, 100);
+  });
 }
 
-// ===================== КОНТЕКСТНОЕ МЕНЮ =====================
+// ===================== КОНТЕКСТНОЕ МЕНЮ (общее для двух вкладок) =====================
 
+const contextMenu = document.getElementById('contextMenu');
+
+// Показ меню в позиции курсора с коррекцией выхода за границы окна
 function showContextMenu(x, y) {
   contextMenu.style.display = 'block';
   contextMenu.style.left = x + 'px';
@@ -541,58 +434,486 @@ function showContextMenu(x, y) {
   });
 }
 
+// Клик в любом месте — скрыть контекстное меню
 document.addEventListener('click', () => {
   contextMenu.style.display = 'none';
 });
 
-// ===================== ОБРАБОТЧИКИ КОНТЕКСТНОГО МЕНЮ =====================
+// ============================================================
+// ФАБРИКА ФАЙЛОВОГО МЕНЕДЖЕРА
+// ============================================================
 
-document.getElementById('ctxAddToBook').addEventListener('click', () => {
-  if (selectedItems.length === 0) {
-    alert('Сначала выберите файлы/папки');
-    contextMenu.style.display = 'none';
-    return;
+/**
+ * Создаёт экземпляр файлового менеджера для одной вкладки.
+ * Все переданные ID должны быть уникальными для каждой вкладки:
+ *
+ *   fileListId, browseBtnId, backBtnId, refreshBtnId,
+ *   addToBookBtnId, clearBookBtnId, bookListId, bookCountId,
+ *   createBookBtnId, serverFolderBadgeId, fileInfoPanelId.
+ *
+ * Настройки поведения:
+ *   allowedExtensions — допустимые расширения для "книги"
+ *       (['jpg','jpeg','png'] для Images, ['mp4'] для Clips);
+ *   hasDimensions    — показывать ли размеры и коэффициент (только Images);
+ *   addLabel         — текст пункта контекстного меню "добавить в книгу/клипы";
+ *   onCreate         — колбэк создания книги: (serverFolder, bookList, setStatus).
+ */
+function createFileManager(options) {
+  // ----- Локальное состояние этого экземпляра -----
+  let currentPath = '/';
+  let selectedItems = [];
+  let bookList = [];
+  let serverFolder = null;
+
+  // ----- Ссылки на DOM-элементы этой вкладки -----
+  const $ = (id) => document.getElementById(id);
+  const fileList = $(options.fileListId);
+  const browseBtn = $(options.browseBtnId);
+  const backBtn = $(options.backBtnId);
+  const refreshBtn = $(options.refreshBtnId);
+  const addToBookBtn = $(options.addToBookBtnId);
+  const clearBookBtn = $(options.clearBookBtnId);
+  const bookListEl = $(options.bookListId);
+  const bookCountEl = $(options.bookCountId);
+  const createBookBtn = $(options.createBookBtnId);
+  const serverFolderBadge = $(options.serverFolderBadgeId);
+  const fileInfoPanel = $(options.fileInfoPanelId);
+
+  // ===================== СТАТУС =====================
+  // Строка состояния внизу правой колонки (своя для каждой вкладки)
+  function setStatus(text, isSuccess = true) {
+    const color = isSuccess ? '#28a745' : '#dc3545';
+    fileInfoPanel.innerHTML = `<p class="text-muted small mb-0" style="color: ${color};">${text}</p>`;
   }
-  const paths = selectedItems.map(item => item.path);
-  addToBook(paths);
-  contextMenu.style.display = 'none';
-});
 
-document.getElementById('ctxRename').addEventListener('click', async () => {
-  if (selectedItems.length === 0) {
-    alert('Сначала выберите файл');
-    contextMenu.style.display = 'none';
-    return;
+  // ===================== ПАПКА НА СЕРВЕРЕ =====================
+  // Имя папки, в которую будет идти загрузка на сервер.
+  // Для вкладки Images — ввод имени вручную; для Clips — выбор из списка
+  // папок на сервере (options.selectServerFolder).
+  async function selectServerFolder() {
+    let folderName;
+
+    if (typeof options.selectServerFolder === 'function') {
+      // Своя логика выбора (вкладка Clips): подключаемся по SFTP,
+      // получаем список папок и показываем выпадающий список
+      folderName = await options.selectServerFolder(setStatus);
+    } else {
+      // Стандартная логика (вкладка Images): ввод имени вручную
+      folderName = await showInputModal(
+        '📁 Папка на сервере',
+        'Введите имя папки (только латиница, без пробелов):',
+        serverFolder || ''
+      );
+
+      if (folderName === null) return;
+
+      const validName = /^[a-zA-Z0-9_\-]+$/.test(folderName);
+      if (!validName) {
+        alert('❌ Имя папки должно содержать только латиницу, цифры, _ и -');
+        return;
+      }
+
+      if (folderName.trim() === '') {
+        alert('❌ Имя папки не может быть пустым');
+        return;
+      }
+    }
+
+    if (folderName === null || folderName.trim() === '') return;
+
+    serverFolder = folderName.trim();
+    updateServerFolderDisplay();
   }
 
-  if (selectedItems.length > 1) {
-    alert('Переименование работает только для одного файла');
-    contextMenu.style.display = 'none';
-    return;
+  function updateServerFolderDisplay() {
+    if (serverFolder) {
+      serverFolderBadge.textContent = serverFolder;
+      serverFolderBadge.className = 'badge bg-success';
+    } else {
+      serverFolderBadge.textContent = 'не выбрана';
+      serverFolderBadge.className = 'badge bg-primary';
+    }
+    serverFolderBadge.style.cursor = 'pointer';
+    serverFolderBadge.style.padding = '6px 14px';
+    serverFolderBadge.style.fontSize = '13px';
   }
 
-  const item = selectedItems[0];
-  const newName = await showInputModal('Переименовать', 'Новое имя', item.name);
-  if (newName && newName !== item.name) {
+  // ===================== КНИГА =====================
+
+  // Добавить файлы в "книгу" (с фильтром по допустимым расширениям)
+  async function addToBook(paths) {
+    if (!paths || paths.length === 0) {
+      alert('Нет элементов для добавления');
+      return;
+    }
+
+    const allowed = options.allowedExtensions;
+    const validPaths = [];
+    const skippedPaths = [];
+
+    for (const path of paths) {
+      const ext = path.split('.').pop().toLowerCase();
+      if (allowed.includes(ext)) {
+        validPaths.push(path);
+      } else {
+        skippedPaths.push(path);
+      }
+    }
+
+    if (validPaths.length === 0) {
+      alert(`❌ Нет подходящих файлов\n\nДопустимые форматы: ${allowed.join(', ').toUpperCase()}`);
+      return;
+    }
+
+    if (skippedPaths.length > 0) {
+      const skippedNames = skippedPaths.map(p => p.split('/').pop()).join('\n• ');
+      if (!confirm(`⚠️ Следующие файлы будут пропущены:\n\n• ${skippedNames}\n\nПродолжить?`)) {
+        return;
+      }
+    }
+
+    let added = 0;
+    for (const path of validPaths) {
+      if (bookList.some(item => item.path === path)) continue;
+
+      // Для изображений запрашиваем размеры, чтобы показать кол-во страниц-книг
+      let dims = null;
+      if (options.hasDimensions) {
+        try {
+          const info = await window.electronAPI.getImageDimensions(path);
+          dims = {
+            dimensions: info ? `${info.a}×${info.b}` : null,
+            dimensionsRaw: info ? { width: info.width, height: info.height } : null
+          };
+        } catch (e) {
+          console.error('Ошибка получения размеров для:', path, e);
+        }
+      }
+
+      bookList.push({
+        path: path,
+        dimensions: dims ? dims.dimensions : null,
+        dimensionsRaw: dims ? dims.dimensionsRaw : null,
+        coefficient: null
+      });
+      added++;
+    }
+
+    if (added === 0) {
+      alert('Все выбранные файлы уже в книге');
+    } else {
+      renderBookList();
+      updateBookCount();
+    }
+  }
+
+  function removeFromBook(pathToRemove) {
+    bookList = bookList.filter(item => item.path !== pathToRemove);
+    renderBookList();
+    updateBookCount();
+  }
+
+  function clearBook() {
+    if (bookList.length === 0) return;
+    if (confirm('Очистить всю книгу?')) {
+      bookList = [];
+      renderBookList();
+      updateBookCount();
+    }
+  }
+
+  // Отрисовка списка "книги" в правой колонке вкладки
+  function renderBookList() {
+    if (bookList.length === 0) {
+      bookListEl.innerHTML = '<div class="book-empty">📭 Список пуст</div>';
+      return;
+    }
+
+    bookListEl.innerHTML = bookList.map((item, index) => {
+      const name = item.path.split('/').pop() || item.path;
+      // Размеры и коэффициент показываем только там, где они нужны (Images)
+      const dims = options.hasDimensions && item.dimensions
+        ? `<span class="book-dimensions">${item.dimensions}</span>`
+        : '';
+      const valueHtml = options.hasDimensions
+        ? `<span class="book-value" data-index="${index}">${item.coefficient != null ? item.coefficient : '—'}</span>`
+        : '';
+      return `
+        <div class="book-item" data-path="${item.path}" data-index="${index}">
+          <span class="path" title="${item.path}">${name}</span>
+          ${dims}
+          ${valueHtml}
+          <button class="remove-btn" data-path="${item.path}">✕</button>
+        </div>
+      `;
+    }).join('');
+
+    // Кнопка удаления элемента из книги
+    bookListEl.querySelectorAll('.book-item .remove-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeFromBook(btn.dataset.path);
+      });
+    });
+
+    // Клик по коэффициенту — ввод нового значения (только для Images)
+    if (options.hasDimensions) {
+      bookListEl.querySelectorAll('.book-value').forEach(el => {
+        el.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const item = bookList[parseInt(el.dataset.index)];
+          if (!item) return;
+
+          const newValue = await showNumberModal(
+            `Коэффициент для ${item.path.split('/').pop()}`,
+            item.coefficient || ''
+          );
+
+          if (newValue === null) return;
+
+          item.coefficient = newValue;
+
+          if (item.dimensionsRaw) {
+            const scale = newValue / 100;
+            const newWidth = Math.floor(item.dimensionsRaw.width * scale);
+            const newHeight = Math.floor(item.dimensionsRaw.height * scale);
+            item.dimensions = `${Math.floor(newWidth / 128)}×${Math.floor(newHeight / 128)}`;
+          }
+
+          renderBookList();
+        });
+      });
+    }
+
+    // Двойной клик по пути — переход внутрь папки (одинаково для обеих вкладок)
+    bookListEl.querySelectorAll('.book-item .path').forEach(el => {
+      el.addEventListener('dblclick', async () => {
+        const path = el.closest('.book-item').dataset.path;
+        try {
+          const info = await window.electronAPI.readFileInfo(path);
+          if (info.isDirectory) {
+            loadDirectory(path);
+          }
+        } catch (error) {
+          console.error('Ошибка:', error);
+        }
+      });
+    });
+  }
+
+  function updateBookCount() {
+    bookCountEl.textContent = bookList.length;
+  }
+
+  // ===================== ИНФОРМАЦИЯ О ФАЙЛЕ =====================
+
+  async function showFileInfo(path) {
     try {
-      await window.electronAPI.renameItem(item.path, newName);
-      loadDirectory(currentPath);
+      const info = await window.electronAPI.readFileInfo(path);
+      const size = info.isDirectory ? '—' : formatSize(info.size);
+      fileInfoPanel.innerHTML = `<p class="text-muted small mb-0">${info.name} ${size}</p>`;
+    } catch (error) {
+      fileInfoPanel.innerHTML = `<p class="text-muted small mb-0">❌ Ошибка: ${error.message}</p>`;
+    }
+  }
+
+  // ===================== ОСНОВНАЯ ЛОГИКА =====================
+
+  async function loadDirectory(path) {
+    try {
+      const items = await window.electronAPI.readDirectory(path);
+      currentPath = path;
+      renderItems(items);
+      clearSelection();
     } catch (error) {
       alert('Ошибка: ' + error.message);
     }
   }
-  contextMenu.style.display = 'none';
-});
 
-document.getElementById('ctxDelete').addEventListener('click', async () => {
-  if (selectedItems.length === 0) {
-    alert('Сначала выберите файлы/папки');
-    contextMenu.style.display = 'none';
-    return;
+  function renderItems(items) {
+    if (!items || items.length === 0) {
+      fileList.innerHTML = '<div class="text-center text-muted p-4">Папка пуста</div>';
+      return;
+    }
+
+    fileList.innerHTML = items.map(item => `
+      <div class="file-item"
+           data-path="${item.path}"
+           data-isdir="${item.isDirectory}"
+           data-name="${item.name}">
+        <span class="name">
+          ${item.isDirectory ? '📁' : '📄'} ${item.name}
+        </span>
+        <span class="size">${item.isDirectory ? '' : formatSize(item.size)}</span>
+      </div>
+    `).join('');
+
+    // Двойной клик по папке — вход в неё
+    fileList.querySelectorAll('.file-item[data-isdir="true"]').forEach(el => {
+      el.addEventListener('dblclick', () => {
+        loadDirectory(el.dataset.path);
+      });
+    });
+
+    // Клик — выделение (Ctrl+клик — множественный выбор)
+    fileList.querySelectorAll('.file-item').forEach(el => {
+      el.addEventListener('click', (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          el.classList.toggle('selected');
+        } else {
+          fileList.querySelectorAll('.file-item.selected').forEach(item => {
+            item.classList.remove('selected');
+          });
+          el.classList.add('selected');
+        }
+
+        updateSelectedItems();
+
+        if (selectedItems.length === 1) {
+          showFileInfo(selectedItems[0].path);
+        } else if (selectedItems.length > 1) {
+          fileInfoPanel.innerHTML = `<p class="text-muted small mb-0">✅ Выбрано ${selectedItems.length} элементов</p>`;
+        } else {
+          fileInfoPanel.innerHTML = '<p class="text-muted small mb-0">Выберите файл для просмотра</p>';
+        }
+      });
+
+      // Правый клик — контекстное меню
+      el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+
+        if (!el.classList.contains('selected')) {
+          fileList.querySelectorAll('.file-item.selected').forEach(item => {
+            item.classList.remove('selected');
+          });
+          el.classList.add('selected');
+          updateSelectedItems();
+        }
+
+        showContextMenu(e.clientX, e.clientY);
+      });
+    });
   }
 
-  const names = selectedItems.map(item => item.name).join('\n');
-  if (confirm(`Удалить выбранные элементы?\n\n${names}`)) {
+  function updateSelectedItems() {
+    selectedItems = Array.from(fileList.querySelectorAll('.file-item.selected')).map(el => ({
+      path: el.dataset.path,
+      name: el.dataset.name,
+      isDirectory: el.dataset.isdir === 'true'
+    }));
+  }
+
+  function clearSelection() {
+    fileList.querySelectorAll('.file-item.selected').forEach(el => {
+      el.classList.remove('selected');
+    });
+    selectedItems = [];
+    fileInfoPanel.innerHTML = '<p class="text-muted small mb-0">Выберите файл для просмотра</p>';
+  }
+
+  // ===================== КНОПКИ =====================
+
+  browseBtn.addEventListener('click', async () => {
+    try {
+      const folderPath = await window.electronAPI.browseFolder();
+      if (folderPath) {
+        loadDirectory(folderPath);
+      }
+    } catch (error) {
+      alert('Ошибка: ' + error.message);
+    }
+  });
+
+  backBtn.addEventListener('click', () => {
+    if (currentPath === '/' || /^[a-zA-Z]:\/?$/.test(currentPath)) {
+      alert('Вы уже в корневой папке');
+      return;
+    }
+    const parts = currentPath.split('/');
+    parts.pop();
+    let parent = parts.join('/') || '/';
+    if (/^[a-zA-Z]:$/.test(parent)) parent += '/';
+    loadDirectory(parent);
+  });
+
+  refreshBtn.addEventListener('click', () => {
+    loadDirectory(currentPath);
+  });
+
+  addToBookBtn.addEventListener('click', () => {
+    if (selectedItems.length === 0) {
+      alert('Сначала выберите файлы/папки (клик или Ctrl+клик)');
+      return;
+    }
+    addToBook(selectedItems.map(item => item.path));
+  });
+
+  clearBookBtn.addEventListener('click', clearBook);
+
+  // Создание "книги" — экспорт на сервер через options.onCreate
+  createBookBtn.addEventListener('click', async () => {
+    if (bookList.length === 0) {
+      alert('📭 Книга пуста');
+      return;
+    }
+    if (!serverFolder) {
+      alert('❌ Укажите папку на сервере');
+      return;
+    }
+    try {
+      await options.onCreate(serverFolder, bookList, setStatus);
+    } catch (error) {
+      setStatus(`❌ Ошибка: ${error.message}`, false);
+    }
+  });
+
+  serverFolderBadge.addEventListener('click', selectServerFolder);
+
+  // ===================== ДЕЙСТВИЯ КОНТЕКСТНОГО МЕНЮ =====================
+  // Эти методы вызываются глобальными обработчиками меню для "активного" экземпляра
+
+  // Добавить выбранные файлы в книгу
+  function addSelectedToBook() {
+    if (selectedItems.length === 0) {
+      alert('Сначала выберите файлы/папки');
+      return;
+    }
+    addToBook(selectedItems.map(item => item.path));
+  }
+
+  // Переименовать выбранный файл (работает только с одним)
+  async function renameSelected() {
+    if (selectedItems.length === 0) {
+      alert('Сначала выберите файл');
+      return;
+    }
+    if (selectedItems.length > 1) {
+      alert('Переименование работает только для одного файла');
+      return;
+    }
+
+    const item = selectedItems[0];
+    const newName = await showInputModal('Переименовать', 'Новое имя', item.name);
+    if (newName && newName !== item.name) {
+      try {
+        await window.electronAPI.renameItem(item.path, newName);
+        loadDirectory(currentPath);
+      } catch (error) {
+        alert('Ошибка: ' + error.message);
+      }
+    }
+  }
+
+  // Удалить выбранные элементы (с подтверждением)
+  async function deleteSelected() {
+    if (selectedItems.length === 0) {
+      alert('Сначала выберите файлы/папки');
+      return;
+    }
+
+    const names = selectedItems.map(item => item.name).join('\n');
+    if (!confirm(`Удалить выбранные элементы?\n\n${names}`)) return;
+
     let success = 0;
     let errors = 0;
     for (const item of selectedItems) {
@@ -604,54 +925,78 @@ document.getElementById('ctxDelete').addEventListener('click', async () => {
         console.error('Ошибка удаления:', error);
       }
     }
-    const msg = `Удалено: ${success}${errors > 0 ? `, ошибок: ${errors}` : ''}`;
-    alert(msg);
+    alert(`Удалено: ${success}${errors > 0 ? `, ошибок: ${errors}` : ''}`);
     loadDirectory(currentPath);
   }
-  contextMenu.style.display = 'none';
-});
 
-document.getElementById('ctxCreateFolder').addEventListener('click', async () => {
-  const folderName = await showInputModal('Создать папку', 'Название папки');
-  if (folderName) {
-    try {
-      await window.electronAPI.createFolder(currentPath, folderName);
-      loadDirectory(currentPath);
-    } catch (error) {
-      alert('Ошибка: ' + error.message);
+  // Создать папку в текущем каталоге
+  async function createFolder() {
+    const folderName = await showInputModal('Создать папку', 'Название папки');
+    if (folderName) {
+      try {
+        await window.electronAPI.createFolder(currentPath, folderName);
+        loadDirectory(currentPath);
+      } catch (error) {
+        alert('Ошибка: ' + error.message);
+      }
     }
   }
-  contextMenu.style.display = 'none';
-});
 
-serverFolderBadge.addEventListener('click', selectServerFolder);
+  // ===================== ПУБЛИЧНЫЙ ИНТЕРФЕЙС =====================
 
+  return {
+    loadDirectory,
+    addSelectedToBook,
+    renameSelected,
+    deleteSelected,
+    createFolder,
+    addLabel: options.addLabel,
+    // Геттер нужен глобальному обработчику клавиши Delete
+    get selectedItems() { return selectedItems; },
+    // Инициализация: первичная отрисовка списка книги и счётчика
+    init() {
+      renderBookList();
+      updateBookCount();
+      updateServerFolderDisplay();
+    }
+  };
+}
 
-// ===================== СОЗДАТЬ КНИГУ =====================
+// ============================================================
+// СОЗДАНИЕ ЭКЗЕМПЛЯРОВ ДЛЯ ВКЛАДОК
+// ============================================================
 
-createBookBtn.addEventListener('click', async () => {
-  if (bookList.length === 0) {
-    alert('📭 Книга пуста');
-    return;
-  }
+// Вкладка Images — экспорт изображений в Minecraft-книги
+const imagesManager = createFileManager({
+  fileListId: 'fileList',
+  browseBtnId: 'browseBtn',
+  backBtnId: 'backBtn',
+  refreshBtnId: 'refreshBtn',
+  addToBookBtnId: 'addToBookBtn',
+  clearBookBtnId: 'clearBookBtn',
+  bookListId: 'bookList',
+  bookCountId: 'bookCount',
+  createBookBtnId: 'createBookBtn',
+  serverFolderBadgeId: 'serverFolderBadge',
+  fileInfoPanelId: 'fileInfoPanel',
 
-  if (!serverFolder) {
-    alert('❌ Укажите папку на сервере');
-    return;
-  }
+  allowedExtensions: ['jpg', 'jpeg', 'png'],
+  hasDimensions: true,
+  addLabel: '📚 Добавить в книгу',
 
-  setStatus('🔄 Подключение к серверу...', true);
+  // Экспорт книги на сервер по SFTP (логика в imgsExport.js)
+  onCreate: async (serverFolder, bookList, setStatus) => {
+    setStatus('🔄 Подключение к серверу...', true);
 
-  const fullConfig = await window.electronAPI.getConfig();
-  console.log('📁 Полный конфиг:', fullConfig);
+    const fullConfig = await window.electronAPI.getConfig();
+    console.log('📁 Полный конфиг:', fullConfig);
 
-  const sftpConfig = fullConfig?.sftp;
-  if (!sftpConfig) {
-    setStatus('❌ Не удалось загрузить config.json', false);
-    return;
-  }
+    const sftpConfig = fullConfig?.sftp;
+    if (!sftpConfig) {
+      setStatus('❌ Не удалось загрузить config.json', false);
+      return;
+    }
 
-  try {
     await window.ImgsExport.exportBook(
       serverFolder,
       bookList,
@@ -660,21 +1005,107 @@ createBookBtn.addEventListener('click', async () => {
       (message) => setStatus(message, true)
     );
     setStatus(`✅ Книга "${serverFolder}" успешно экспортирована! (${bookList.length} файлов)`, true);
-  } catch (error) {
-    setStatus(`❌ Ошибка: ${error.message}`, false);
   }
 });
 
-// ===================== ДОПОЛНИТЕЛЬНО =====================
+// ============================================================
+// ВЫБОР ПАПКИ НА СЕРВЕРЕ ДЛЯ ВКЛАДКИ CLIPS
+// ============================================================
+// Подключаемся по SFTP, получаем список подпапок по пути clipPath
+// и показываем их в модальном окне со списком (можно выбрать, удалить
+// или создать папку). Соединение открывается на время каждой операции.
+// Возвращает выбранное имя папки (или null при отмене/ошибке).
+async function selectServerFolderFromServer(setStatus) {
+  const dirs = await fetchServerFolders(setStatus);
+  if (!dirs) return null; // ошибка подключения/чтения — статус уже выведен
 
+  const clipPath = (await window.electronAPI.getSftpConfig())?.clipPath || '/';
+  return await showFolderModal('📁 Папка на сервере', dirs, { setStatus, clipPath });
+}
+
+// Вкладка Clips — выбор видеоклипов (MP4). Логика экспорта в vdsExport.js
+const clipsManager = createFileManager({
+  fileListId: 'clipFileList',
+  browseBtnId: 'clipBrowseBtn',
+  backBtnId: 'clipBackBtn',
+  refreshBtnId: 'clipRefreshBtn',
+  addToBookBtnId: 'clipAddToBookBtn',
+  clearBookBtnId: 'clipClearBookBtn',
+  bookListId: 'clipBookList',
+  bookCountId: 'clipBookCount',
+  createBookBtnId: 'clipCreateBookBtn',
+  serverFolderBadgeId: 'clipServerFolderBadge',
+  fileInfoPanelId: 'clipFileInfoPanel',
+
+  allowedExtensions: ['mp4'],
+  hasDimensions: false,
+  addLabel: '🎬 Добавить в клипы',
+
+  // Выбор папки на сервере из списка (SFTP), а не вводом имени вручную
+  selectServerFolder: selectServerFolderFromServer,
+
+  // Экспорт клипов (сейчас заглушка, реализация появится в vdsExport.js)
+  onCreate: async (serverFolder, clipList, setStatus) => {
+    setStatus('🔄 Подготовка клипов...', true);
+    await window.VdsExport.exportClips(serverFolder, clipList, (message) => setStatus(message, true));
+  }
+});
+
+// ============================================================
+// ОБЩИЕ ОБРАБОТЧИКИ (работают с "активным" экземпляром)
+// ============================================================
+
+// "Активный" экземпляр — тот, чья вкладка сейчас открыта.
+// Контекстное меню и клавиша Delete действуют только на него.
+let activeManager = imagesManager;
+
+// При переключении вкладки меняем активный экземпляр и текст пункта меню
+document.querySelectorAll('a[data-bs-toggle="tab"]').forEach(tab => {
+  tab.addEventListener('shown.bs.tab', (e) => {
+    activeManager = e.target.getAttribute('href') === '#clips' ? clipsManager : imagesManager;
+    document.getElementById('ctxAddToBook').textContent = activeManager.addLabel;
+  });
+});
+
+// Пункты контекстного меню делегируют вызов активному экземпляру
+document.getElementById('ctxAddToBook').addEventListener('click', () => {
+  activeManager.addSelectedToBook();
+  contextMenu.style.display = 'none';
+});
+
+document.getElementById('ctxRename').addEventListener('click', async () => {
+  await activeManager.renameSelected();
+  contextMenu.style.display = 'none';
+});
+
+document.getElementById('ctxDelete').addEventListener('click', async () => {
+  await activeManager.deleteSelected();
+  contextMenu.style.display = 'none';
+});
+
+document.getElementById('ctxCreateFolder').addEventListener('click', async () => {
+  await activeManager.createFolder();
+  contextMenu.style.display = 'none';
+});
+
+// Клавиша Delete — удаление выбранных файлов активной вкладки
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Delete' && selectedItems.length > 0) {
-    document.getElementById('ctxDelete').click();
+  if (e.key === 'Delete' && activeManager.selectedItems && activeManager.selectedItems.length > 0) {
+    activeManager.deleteSelected();
   }
 });
 
 // ===================== СТАРТ =====================
 
-window.electronAPI.getAppDir().then(dir => loadDirectory(dir));
-updateBookCount();
-updateServerFolderDisplay();
+// Обе вкладки открываются в корневой папке приложения
+window.electronAPI.getAppDir().then(dir => {
+  imagesManager.loadDirectory(dir);
+  clipsManager.loadDirectory(dir);
+});
+
+// Первичная инициализация списков и счётчиков
+imagesManager.init();
+clipsManager.init();
+
+// Текст пункта контекстного меню для стартовой (активной) вкладки Images
+document.getElementById('ctxAddToBook').textContent = imagesManager.addLabel;

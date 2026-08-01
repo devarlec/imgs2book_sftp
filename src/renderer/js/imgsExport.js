@@ -6,8 +6,8 @@ window.ImgsExport = {
   generateMcFunction(folderName, items, sftpConfig, fullConfig) {
     const itemsPerPage = 7;
     const pages = [];
-    const basePath = sftpConfig.basePath;
-    const pluginPath = sftpConfig.pluginPath;
+    const imgsPath = sftpConfig.imgsPath;
+    const imgsCmdPath = sftpConfig.imgsCmdPath;
     const coverColor = fullConfig.color.cover;
     const fontColor = fullConfig.color.font;
 
@@ -23,7 +23,7 @@ window.ImgsExport = {
         const text = isLast ? fileName : fileName + '\\n';
 
         // 🔥 ФОРМИРУЕМ ПОЛНЫЙ ПУТЬ
-        const fullPath = `${pluginPath}/${folderName}/${fileName}`;
+        const fullPath = `${imgsCmdPath}/${folderName}/${fileName}`;
         let command = `/image create ${fullPath}`;
 
         if (item.coefficient) {
@@ -59,8 +59,8 @@ window.ImgsExport = {
   },
 
   async uploadImages(folderName, items, sftpConfig, onStatus) {
-    const basePath = sftpConfig.basePath;
-    const remoteFolder = `${basePath}/${folderName}`;
+    const imgsPath = sftpConfig.imgsPath;
+    const remoteFolder = `${imgsPath}/${folderName}`;
 
     await window.electronAPI.sftpMkdir(remoteFolder);
 
