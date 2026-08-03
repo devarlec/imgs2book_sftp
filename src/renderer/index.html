@@ -33,7 +33,7 @@
       <!-- ========== ЛЕВАЯ КОЛОНКА (файловый менеджер) ========== -->
       <div class="d-flex flex-column" style="flex: 1; min-width: 0;">
         <div class="mb-2 d-flex gap-2 align-items-center flex-wrap">
-          <button class="btn btn-sm btn-outline-secondary" id="browseBtn" style="width: auto;">📂 Browse</button>
+          <button class="btn btn-sm btn-outline-secondary" id="browseBtn" style="width: auto;">📂 Папка</button>
           <button class="btn btn-sm btn-outline-secondary" id="backBtn" style="width: auto;">⬅ Назад</button>
           <button class="btn btn-sm btn-outline-secondary" id="refreshBtn" style="width: auto;">🔄</button>
           <button class="btn btn-sm btn-success" id="addToBookBtn" style="width: auto;">📚 В книгу</button>
@@ -88,7 +88,7 @@
         <!-- ЛЕВАЯ КОЛОНКА (файловый менеджер клипов) -->
         <div class="d-flex flex-column" style="flex: 1; min-width: 0;">
           <div class="mb-2 d-flex gap-2 align-items-center flex-wrap">
-            <button class="btn btn-sm btn-outline-secondary" id="clipBrowseBtn" style="width: auto;">📂 Browse</button>
+            <button class="btn btn-sm btn-outline-secondary" id="clipBrowseBtn" style="width: auto;">📂 Папка</button>
             <button class="btn btn-sm btn-outline-secondary" id="clipBackBtn" style="width: auto;">⬅ Назад</button>
             <button class="btn btn-sm btn-outline-secondary" id="clipRefreshBtn" style="width: auto;">🔄</button>
             <button class="btn btn-sm btn-success" id="clipAddToBookBtn" style="width: auto;">🎬 В клипы</button>
@@ -109,7 +109,7 @@
             </div>
             <div class="mt-1 d-flex gap-2 align-items-center flex-wrap">
               <button class="btn btn-sm btn-outline-danger" id="clipClearBookBtn">🗑️ Очистить</button>
-              <span class="ms-2 text-muted small">📁 Папка 1-го в списке:</span>
+              <span class="ms-2 text-muted small">📁 Папка на сервере:</span>
               <span class="badge bg-primary" id="clipServerFolderBadge"
                 style="cursor: pointer; padding: 6px 14px; font-size: 13px;">не выбрана</span>
               <button class="btn btn-sm btn-outline-warning" id="clipCreateBookBtn" style="color: #856404;">🎬 Конвертация
@@ -196,6 +196,7 @@
               <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
+              <div id="folderHint" class="alert alert-warning py-1 px-2 small d-none"></div>
               <div id="folderList"></div>
               <button type="button" class="btn btn-sm btn-success w-100 mt-2" id="folderAddBtn">➕ Добавить папку</button>
             </div>

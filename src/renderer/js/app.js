@@ -226,12 +226,14 @@ function findFreeSlot(items, maxClips) {
 // Модальное окно со списком папок на сервере.
 // Возвращает выбранное имя папки (value) или null при отмене.
 // context = { setStatus, clipPath }
+// hint — необязательная подсказка, показывается вверху списка.
 let folderModalInstance = null;
 
-function showFolderModal(title, items, context) {
+function showFolderModal(title, items, context, hint) {
   return new Promise((resolve) => {
     const modalElement = document.getElementById('folderModal');
     const folderListEl = document.getElementById('folderList');
+    const folderHintEl = document.getElementById('folderHint');
     const addBtn = document.getElementById('folderAddBtn');
     const selectBtn = document.getElementById('folderSelectBtn');
     const modalLabel = document.getElementById('folderModalLabel');
@@ -245,6 +247,15 @@ function showFolderModal(title, items, context) {
     modalElement.removeAttribute('inert');
     modalLabel.textContent = title;
     statusEl.textContent = '';
+
+    // Подсказка (например, про перезапись первого клипа) — только если задана
+    if (hint) {
+      folderHintEl.textContent = hint;
+      folderHintEl.classList.remove('d-none');
+    } else {
+      folderHintEl.textContent = '';
+      folderHintEl.classList.add('d-none');
+    }
 
     // Проверка, что имя папки безопасно (без "/", ".." и пробелов)
     function isSafeFolderName(name) {
@@ -517,7 +528,10 @@ function createFileManager(options) {
     if (typeof options.selectServerFolder === 'function') {
       // Своя логика выбора (вкладка Clips): подключаемся по SFTP,
       // получаем список папок и показываем выпадающий список
-      folderName = await options.selectServerFolder(setStatus);
+      const hint = options.serverFolderHint
+        ? options.serverFolderHint(bookList.length)
+        : null;
+      folderName = await options.selectServerFolder(setStatus, hint);
     } else {
       // Стандартная логика (вкладка Images): ввод имени вручную
       folderName = await showInputModal(
@@ -1108,7 +1122,7 @@ const imagesManager = createFileManager({
 // и показываем их в модальном окне со списком (можно выбрать, удалить
 // или создать папку). Соединение открывается на время каждой операции.
 // Возвращает выбранное имя папки (или null при отмене/ошибке).
-async function selectServerFolderFromServer(setStatus) {
+async function selectServerFolderFromServer(setStatus, hint) {
   const dirs = await fetchServerFolders(setStatus);
   if (!dirs) return null; // ошибка подключения/чтения — статус уже выведен
 
@@ -1118,7 +1132,7 @@ async function selectServerFolderFromServer(setStatus) {
     clipPath: sftpConfig?.clipPath || '/',
     maxClips: sftpConfig?.maxClips
   };
-  return await showFolderModal('📁 Папка на сервере', dirs, context);
+  return await showFolderModal('📁 Папка на сервере', dirs, context, hint);
 }
 
 // Вкладка Clips — выбор видеоклипов (MP4). Логика экспорта в vdsExport.js
@@ -1148,6 +1162,10 @@ const clipsManager = createFileManager({
 
   // Выбор папки на сервере из списка (SFTP), а не вводом имени вручную
   selectServerFolder: selectServerFolderFromServer,
+  // Подсказка в модалке выбора папки: показываем, если в книге больше одного клипа
+  serverFolderHint: (bookCount) => bookCount > 1
+    ? 'Если вы выберете папку с уже существующим клипом - первый клип из книги перезапишет ее. Для остальных будут созданы новые папки.'
+    : null,
 
   // Подготовка клипов к загрузке на сервер (логика в vdsExport.js)
   onCreate: async (serverFolder, clipList, setStatus, removeClip) => {
