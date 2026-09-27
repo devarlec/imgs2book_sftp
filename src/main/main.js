@@ -33,6 +33,19 @@ process.on('unhandledRejection', (error) => {
   app.quit();
 });
 
+// ===================== ФОКУС ОКНА =====================
+// На Windows 11 после нативных alert/confirm и диалога выбора папки
+// окно теряет фокус ввода: DOM-фокус есть, но клавиатура не доходит
+// (лечится только сворачиванием/разворачиванием окна). Возвращаем фокус.
+function focusMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+  if (!mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.focus();
+  }
+}
+
 // ===================== СОЗДАНИЕ ОКНА =====================
 
 function createWindow() {
@@ -125,12 +138,25 @@ ipcMain.handle('read-directory', (event, dirPath) => {
 });
 
 ipcMain.handle('browse-folder', async (event, title) => {
-  const result = await dialog.showOpenDialog({
+  const options = {
     title: title || 'ВЫБОР ПАПКИ!',
     properties: ['openDirectory']
-  });
+  };
+  // На Windows диалог должен быть дочерним к окну, иначе после закрытия
+  // окно теряет фокус ввода. На Linux с родителем диалог уезжает под окно,
+  // поэтому там вызов без родителя (как было).
+  const result = (process.platform === 'win32' && mainWindow && !mainWindow.isDestroyed())
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+  focusMainWindow();
   if (result.canceled) return null;
   return toPosixPath(result.filePaths[0]);
+});
+
+// Возврат фокуса окну после нативных alert/confirm (см. focusMainWindow)
+ipcMain.handle('focus-window', () => {
+  focusMainWindow();
+  return true;
 });
 
 ipcMain.handle('rename-item', (event, oldPath, newName) => {

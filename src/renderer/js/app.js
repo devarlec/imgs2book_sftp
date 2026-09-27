@@ -24,6 +24,31 @@ function formatSize(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
+// На Windows 11 после нативных alert/confirm окно теряет фокус ввода
+// (поле в модалке перестаёт принимать текст до сворачивания окна).
+// Оборачиваем alert/confirm и возвращаем фокус окну после их закрытия.
+(function wrapNativeDialogs() {
+  const nativeAlert = window.alert.bind(window);
+  const nativeConfirm = window.confirm.bind(window);
+
+  function refocus() {
+    if (window.electronAPI && window.electronAPI.focusWindow) {
+      window.electronAPI.focusWindow();
+    }
+  }
+
+  window.alert = (message) => {
+    nativeAlert(message);
+    refocus();
+  };
+
+  window.confirm = (message) => {
+    const answer = nativeConfirm(message);
+    refocus();
+    return answer;
+  };
+})();
+
 // ===================== МОДАЛЬНОЕ ОКНО (текст) =====================
 let inputModalInstance = null;
 let inputModalHiddenHandler = null;
@@ -95,6 +120,9 @@ function showInputModal(title, placeholder, defaultValue = '') {
     // переводит фокус на сам диалог и перебивал setTimeout-фокус, из-за чего
     // поле ввода переставало принимать текст (особенно на Windows)
     modalElement.addEventListener('shown.bs.modal', () => {
+      if (window.electronAPI && window.electronAPI.focusWindow) {
+        window.electronAPI.focusWindow();
+      }
       inputField.focus();
       inputField.select();
     }, { once: true });
@@ -174,6 +202,9 @@ function showNumberModal(title, defaultValue = '') {
     modalElement.addEventListener('hidden.bs.modal', numberModalHiddenHandler);
 
     modalElement.addEventListener('shown.bs.modal', () => {
+      if (window.electronAPI && window.electronAPI.focusWindow) {
+        window.electronAPI.focusWindow();
+      }
       inputField.focus();
       inputField.select();
     }, { once: true });
@@ -450,6 +481,9 @@ function showFolderModal(title, items, context, hint) {
 
     renderList();
     modalElement.addEventListener('shown.bs.modal', () => {
+      if (window.electronAPI && window.electronAPI.focusWindow) {
+        window.electronAPI.focusWindow();
+      }
       folderListEl.focus();
     }, { once: true });
     folderModalInstance.show();
