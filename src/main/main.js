@@ -37,7 +37,7 @@ process.on('unhandledRejection', (error) => {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 600,
+    width: 700,
     height: 500,
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),
@@ -124,8 +124,9 @@ ipcMain.handle('read-directory', (event, dirPath) => {
   }
 });
 
-ipcMain.handle('browse-folder', async () => {
+ipcMain.handle('browse-folder', async (event, title) => {
   const result = await dialog.showOpenDialog({
+    title: title || 'ВЫБОР ПАПКИ!',
     properties: ['openDirectory']
   });
   if (result.canceled) return null;

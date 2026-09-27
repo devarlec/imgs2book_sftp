@@ -499,7 +499,7 @@ document.addEventListener('click', () => {
  * Создаёт экземпляр файлового менеджера для одной вкладки.
  * Все переданные ID должны быть уникальными для каждой вкладки:
  *
- *   fileListId, browseBtnId, backBtnId, refreshBtnId,
+ *   fileListId, browseBtnId, backBtnId, refreshBtnId, selectAllBtnId,
  *   addToBookBtnId, clearBookBtnId, bookListId, bookCountId,
  *   createBookBtnId, serverFolderBadgeId, fileInfoPanelId.
  *
@@ -523,6 +523,7 @@ function createFileManager(options) {
   const browseBtn = $(options.browseBtnId);
   const backBtn = $(options.backBtnId);
   const refreshBtn = $(options.refreshBtnId);
+  const selectAllBtn = $(options.selectAllBtnId);
   const addToBookBtn = $(options.addToBookBtnId);
   const clearBookBtn = $(options.clearBookBtnId);
   const bookListEl = $(options.bookListId);
@@ -590,7 +591,7 @@ function createFileManager(options) {
       serverFolderBadge.textContent = serverFolder;
       serverFolderBadge.className = 'badge bg-success';
     } else {
-      serverFolderBadge.textContent = 'не выбрана';
+      serverFolderBadge.textContent = 'имя папки на сервере';
       serverFolderBadge.className = 'badge bg-primary';
     }
     serverFolderBadge.style.cursor = 'pointer';
@@ -935,8 +936,9 @@ function createFileManager(options) {
   // ===================== КНОПКИ =====================
 
   browseBtn.addEventListener('click', async () => {
+    alert('ВЫБОР ПАПКИ!');
     try {
-      const folderPath = await window.electronAPI.browseFolder();
+      const folderPath = await window.electronAPI.browseFolder('ВЫБОР ПАПКИ!');
       if (folderPath) {
         loadDirectory(folderPath);
       }
@@ -961,6 +963,22 @@ function createFileManager(options) {
     loadDirectory(currentPath);
   });
 
+  // Выделить/снять выделение всех файлов в списке (переключатель)
+  selectAllBtn.addEventListener('click', () => {
+    const items = fileList.querySelectorAll('.file-item');
+    const allSelected = items.length > 0 &&
+      fileList.querySelectorAll('.file-item.selected').length === items.length;
+    items.forEach(el => el.classList.toggle('selected', !allSelected));
+    updateSelectedItems();
+    if (selectedItems.length > 1) {
+      fileInfoPanel.innerHTML = `<p class="text-muted small mb-0">✅ Выбрано ${selectedItems.length} элементов</p>`;
+    } else if (selectedItems.length === 1) {
+      showFileInfo(selectedItems[0].path);
+    } else {
+      fileInfoPanel.innerHTML = '<p class="text-muted small mb-0">Выберите файл для просмотра</p>';
+    }
+  });
+
   addToBookBtn.addEventListener('click', () => {
     if (selectedItems.length === 0) {
       alert('Сначала выберите файлы/папки (клик или Ctrl+клик)');
@@ -983,6 +1001,7 @@ function createFileManager(options) {
       alert(options.serverFolderAlert || '❌ Укажите папку на сервере');
       return;
     }
+    alert('Дождитесь отправки на сервер!');
     try {
       // Передаём колбэк, который убирает из книги успешно загруженные элементы
       await options.onCreate(serverFolder, bookList, setStatus, (path) => removeFromBook(path));
@@ -1096,6 +1115,7 @@ const imagesManager = createFileManager({
   browseBtnId: 'browseBtn',
   backBtnId: 'backBtn',
   refreshBtnId: 'refreshBtn',
+  selectAllBtnId: 'selectAllBtn',
   addToBookBtnId: 'addToBookBtn',
   clearBookBtnId: 'clearBookBtn',
   bookListId: 'bookList',
@@ -1161,6 +1181,7 @@ const clipsManager = createFileManager({
   browseBtnId: 'clipBrowseBtn',
   backBtnId: 'clipBackBtn',
   refreshBtnId: 'clipRefreshBtn',
+  selectAllBtnId: 'clipSelectAllBtn',
   addToBookBtnId: 'clipAddToBookBtn',
   clearBookBtnId: 'clipClearBookBtn',
   bookListId: 'clipBookList',

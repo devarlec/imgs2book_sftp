@@ -36,6 +36,7 @@
           <button class="btn btn-sm btn-outline-secondary" id="browseBtn" style="width: auto;">📂 Папка</button>
           <button class="btn btn-sm btn-outline-secondary" id="backBtn" style="width: auto;">⬅ Назад</button>
           <button class="btn btn-sm btn-outline-secondary" id="refreshBtn" style="width: auto;">🔄</button>
+          <button class="btn btn-sm btn-outline-secondary" id="selectAllBtn" title="Выделить / снять выделение всех" style="width: auto;">☑️ All</button>
           <button class="btn btn-sm btn-success" id="addToBookBtn" style="width: auto;">📚 В книгу</button>
         </div>
         <div class="fm-file-list-container border rounded flex-grow-1 overflow-auto" style="min-height: 0;">
@@ -54,9 +55,8 @@
           </div>
           <div class="mt-1 d-flex gap-2 align-items-center flex-wrap">
             <button class="btn btn-sm btn-outline-danger" id="clearBookBtn">🗑️ Очистить</button>           
-            <span class="ms-2 text-muted small">📁 Папка на сервере:</span>
             <span class="badge bg-primary" id="serverFolderBadge"
-              style="cursor: pointer; padding: 6px 14px; font-size: 13px;">не выбрана</span>
+              style="cursor: pointer; padding: 6px 14px; font-size: 13px;">имя папки на сервере</span>
             <button class="btn btn-sm btn-outline-warning" id="createBookBtn" style="color: #856404;">📖 Создать
               книгу</button>
           </div>
@@ -91,6 +91,7 @@
             <button class="btn btn-sm btn-outline-secondary" id="clipBrowseBtn" style="width: auto;">📂 Папка</button>
             <button class="btn btn-sm btn-outline-secondary" id="clipBackBtn" style="width: auto;">⬅ Назад</button>
             <button class="btn btn-sm btn-outline-secondary" id="clipRefreshBtn" style="width: auto;">🔄</button>
+            <button class="btn btn-sm btn-outline-secondary" id="clipSelectAllBtn" title="Выделить / снять выделение всех" style="width: auto;">☑️ All</button>
             <button class="btn btn-sm btn-success" id="clipAddToBookBtn" style="width: auto;">🎬 В клипы</button>
           </div>
           <div class="fm-file-list-container border rounded flex-grow-1 overflow-auto" style="min-height: 0;">
@@ -109,9 +110,8 @@
             </div>
             <div class="mt-1 d-flex gap-2 align-items-center flex-wrap">
               <button class="btn btn-sm btn-outline-danger" id="clipClearBookBtn">🗑️ Очистить</button>
-              <span class="ms-2 text-muted small">📁 Папка на сервере:</span>
               <span class="badge bg-primary" id="clipServerFolderBadge"
-                style="cursor: pointer; padding: 6px 14px; font-size: 13px;">не выбрана</span>
+                style="cursor: pointer; padding: 6px 14px; font-size: 13px;">имя папки на сервере</span>
               <button class="btn btn-sm btn-outline-warning" id="clipCreateBookBtn" style="color: #856404;">🎬 Конвертация
                 / отправка</button>
             </div>

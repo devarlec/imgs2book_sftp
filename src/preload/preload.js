@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('electronAPI', {
   // Основные функции
   readDirectory: (path) => ipcRenderer.invoke('read-directory', path),
-  browseFolder: () => ipcRenderer.invoke('browse-folder'),
+  browseFolder: (title) => ipcRenderer.invoke('browse-folder', title),
   renameItem: (oldPath, newName) => ipcRenderer.invoke('rename-item', oldPath, newName),
   deleteItem: (path) => ipcRenderer.invoke('delete-item', path),
   createFolder: (parentPath, folderName) => ipcRenderer.invoke('create-folder', parentPath, folderName),
