@@ -26,6 +26,7 @@ function formatSize(bytes) {
 
 // ===================== МОДАЛЬНОЕ ОКНО (текст) =====================
 let inputModalInstance = null;
+let inputModalHiddenHandler = null;
 
 function showInputModal(title, placeholder, defaultValue = '') {
   return new Promise((resolve) => {
@@ -36,7 +37,12 @@ function showInputModal(title, placeholder, defaultValue = '') {
     const closeBtn = modalElement.querySelector('.btn-close');
     const cancelBtn = modalElement.querySelector('.btn-secondary');
 
-    modalElement.removeAttribute('inert');
+    // Убираем обработчик скрытия от предыдущего вызова, чтобы старые
+    // resolveValue(null) не срабатывали при открытии/закрытии новых окон
+    if (inputModalHiddenHandler) {
+      modalElement.removeEventListener('hidden.bs.modal', inputModalHiddenHandler);
+      inputModalHiddenHandler = null;
+    }
 
     modalLabel.textContent = title;
     inputField.placeholder = placeholder || 'Введите текст...';
@@ -78,23 +84,28 @@ function showInputModal(title, placeholder, defaultValue = '') {
       resolveValue(null);
     });
 
-    modalElement.addEventListener('hidden.bs.modal', () => {
-      modalElement.setAttribute('inert', '');
+    inputModalHiddenHandler = () => {
       if (!resolved) {
         resolveValue(null);
       }
-    });
+    };
+    modalElement.addEventListener('hidden.bs.modal', inputModalHiddenHandler);
 
-    inputModalInstance.show();
-    setTimeout(() => {
+    // Фокусируем поле ПОСЛЕ показа модалки: Bootstrap в shown.bs.modal
+    // переводит фокус на сам диалог и перебивал setTimeout-фокус, из-за чего
+    // поле ввода переставало принимать текст (особенно на Windows)
+    modalElement.addEventListener('shown.bs.modal', () => {
       inputField.focus();
       inputField.select();
-    }, 100);
+    }, { once: true });
+
+    inputModalInstance.show();
   });
 }
 
 // ===================== МОДАЛЬНОЕ ОКНО (число) =====================
 let numberModalInstance = null;
+let numberModalHiddenHandler = null;
 
 function showNumberModal(title, defaultValue = '') {
   return new Promise((resolve) => {
@@ -105,7 +116,10 @@ function showNumberModal(title, defaultValue = '') {
     const closeBtn = modalElement.querySelector('.btn-close');
     const cancelBtn = modalElement.querySelector('.btn-secondary');
 
-    modalElement.removeAttribute('inert');
+    if (numberModalHiddenHandler) {
+      modalElement.removeEventListener('hidden.bs.modal', numberModalHiddenHandler);
+      numberModalHiddenHandler = null;
+    }
 
     modalLabel.textContent = title;
     inputField.value = defaultValue || '';
@@ -152,18 +166,19 @@ function showNumberModal(title, defaultValue = '') {
       resolveValue(null);
     });
 
-    modalElement.addEventListener('hidden.bs.modal', () => {
-      modalElement.setAttribute('inert', '');
+    numberModalHiddenHandler = () => {
       if (!resolved) {
         resolveValue(null);
       }
-    });
+    };
+    modalElement.addEventListener('hidden.bs.modal', numberModalHiddenHandler);
 
-    numberModalInstance.show();
-    setTimeout(() => {
+    modalElement.addEventListener('shown.bs.modal', () => {
       inputField.focus();
       inputField.select();
-    }, 100);
+    }, { once: true });
+
+    numberModalInstance.show();
   });
 }
 
@@ -228,6 +243,7 @@ function findFreeSlot(items, maxClips) {
 // context = { setStatus, clipPath }
 // hint — необязательная подсказка, показывается вверху списка.
 let folderModalInstance = null;
+let folderModalHiddenHandler = null;
 
 function showFolderModal(title, items, context, hint) {
   return new Promise((resolve) => {
@@ -244,7 +260,11 @@ function showFolderModal(title, items, context, hint) {
     let currentItems = items || [];
     let selectedValue = null;
 
-    modalElement.removeAttribute('inert');
+    if (folderModalHiddenHandler) {
+      modalElement.removeEventListener('hidden.bs.modal', folderModalHiddenHandler);
+      folderModalHiddenHandler = null;
+    }
+
     modalLabel.textContent = title;
     statusEl.textContent = '';
 
@@ -421,18 +441,18 @@ function showFolderModal(title, items, context, hint) {
     newCloseBtn.addEventListener('click', () => resolveValue(null));
     newCancelBtn.addEventListener('click', () => resolveValue(null));
 
-    modalElement.addEventListener('hidden.bs.modal', () => {
-      modalElement.setAttribute('inert', '');
+    folderModalHiddenHandler = () => {
       if (!resolved) {
         resolveValue(null);
       }
-    });
+    };
+    modalElement.addEventListener('hidden.bs.modal', folderModalHiddenHandler);
 
     renderList();
-    folderModalInstance.show();
-    setTimeout(() => {
+    modalElement.addEventListener('shown.bs.modal', () => {
       folderListEl.focus();
-    }, 100);
+    }, { once: true });
+    folderModalInstance.show();
   });
 }
 
