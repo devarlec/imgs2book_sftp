@@ -35,7 +35,6 @@ books/                   — сгенерированные .mcfunction
 
 ## Конфиг SFTP (config.json → "sftp")
 - `imgsPath`      — путь, куда грузятся изображения (`/plugins/Images/...`)
-- `imgsCmdPath`   — путь для команды `/image create` в give-книге
 - `clipPath`      — путь к папкам клипов (`/plugins/ImageFrame/data`)
 - `maxClips`      — сколько всего слотов под клипы (папки 1001..1000+maxClips)
 - `maxtimeClip`   — максимальная длительность клипа в минутах (mp4 длиннее — не добавляются)
@@ -43,7 +42,16 @@ books/                   — сгенерированные .mcfunction
 - `mcfunction_path` — куда отправляется .mcfunction
 - Цвета (`color`): `fontCmd` — цвет текста (был `font`), `coverImgs` — обложка книги картинок (был `cover`), `coverClips` — обложка книги клипов, `fontSpark` — цвет «stop»/«Удалить» (заменил жёстко прописанный `red`)
 
+## Конфиг книги картинок (config.json → "imgsBook")
+- `imgsCmdPath`   — путь для команды `/image create` в give-книге (вынесен из `sftp`; читается в `imgsExport.js` как `fullConfig.imgsBook.imgsCmdPath`)
+
+## Конфиг книги клипов (config.json → "clipsBook")
+- `owner`      — UUID создателя клипа (в data.json поле `creator`)
+- `has_access` — массив UUID, которым выдан доступ; каждый попадает в data.json как `hasAccess[id] = "ALL"` (читается в `vdsExport.js`)
+
 ## Последние изменения
+- **Секция `clipsBook`**: добавлены ключи `owner` и `has_access` (`config.json`). В `vdsExport.js` `buildDataJson` принимает `owner`/`hasAccess` и подставляет их в `data.json` (`"creator": owner`, `"hasAccess": { "<id>": "ALL", ... }`); значения читаются в `prepareClips` из `fullConfig.clipsBook`. Обновлены `config_example.json` и локальный `config.json`.
+- **Ключ `imgsCmdPath` вынесен из `sftp` в новую секцию `imgsBook`** (`config.json → "imgsBook": { "imgsCmdPath": ... }`). В `imgsExport.js` `generateMcFunction` читает `fullConfig.imgsBook.imgsCmdPath`; обновлены `config_example.json` и локальный `config.json`.
 - **Фикс поля «Папка на сервере» (Windows 11)**: после создания книги ввод в `inputModal` переставал работать. Причина — фокус ставился через `setTimeout(..., 100)`, а Bootstrap в `shown.bs.modal` переводил фокус на сам диалог и перебивал его; плюс ручное переключение атрибута `inert` в накопительных `hidden.bs.modal`-обработчиках. Исправлено: `inert` удалён из модалок (скрытые `.modal` и так `display:none`), фокус/`select` выставляются по событию `shown.bs.modal` (`{ once: true }`), обработчик скрытия хранится в переменной и снимается при следующем вызове. Затронуты `showInputModal`, `showNumberModal`, `showFolderModal` в `src/renderer/js/app.js`.
 - **Имена файлов (обе вкладки)**: при добавлении в книгу вычисляются `nameNoExt`, `formattedName` (полный транслит: кириллица→латиница в нижнем регистре, `ь`/`ъ`→`j`, латиница/цифры сохраняются, пробелы/незнакомые→`_`) и `formattedFile` (латиница + расширение). Длина имени, показываемого в книге, ограничена 19 символами (`nameLimitChars`) — при превышении файл блокируется с требованием переименовать (`useFormattedName`: картинки проверяют оригинал, клипы — латиницу). В книге картинок в `text` — оригинальное имя без расширения, а в команду `/image create` и при загрузке — `formattedFile` (латиница). Клипы mp4 длиннее `maxtimeClip` минут не добавляются в книгу (`clip-duration` через ffmpeg `-i`).
 - **Подготовка клипов (вкладка Clips, вариант Б)**: кнопка «Конвертация / отправка» обрабатывает все клипы из книги по очереди. Слот: если папка выбрана в бейдже («Папка 1-го в списке») — первый клип идёт туда, остальные по свободным слотам 1001..1000+`maxClips` (`assignSlots` в vdsExport.js). Успешно загруженные клипы удаляются из списка (`onUploaded`→`removeFromBook`); если свободных слотов нет — предупреждение «Достигнут лимит слотов. Удалите клипы на сервере...». Пайплайн: проверка zip-кэша (`<appDir>/clips/<имя>_<size>-<mtime>.zip`) → ffmpeg (кадры 2.5fps 256×256 → 4 тайла 128×128, перемежёванный merge `0000.png...`) + mp3 (`clip-process` в clip.js) → сборка `data.json` (порт Java: `index`=слот, `mapId`=слот*10, `finalIndex`=тайлы−1, `repeatFrame`=8) → загрузка тайлов+`data.json` в `clipPath/<слот>` (`sftp-upload-dir` с прогрессом), mp3 в `clipsAudioPath/<имя>.mp3` → zip-кэш. Рабочая папка — `os.tmpdir()/clip-work-*`, после обработки удаляется (`clip-cleanup`).

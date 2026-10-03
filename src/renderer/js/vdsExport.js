@@ -52,7 +52,12 @@ window.VdsExport = {
   // ===================== СБОРКА data.json =====================
   // Порт Java-класса: 4 карты (mapid, +1, +2, +3), каждая со своим набором
   // тайлов с шагом 4, каждый кадр повторяется repeatFrame раз.
-  buildDataJson({ name, index, mapId, finalIndex, repeatFrame }) {
+  buildDataJson({ name, index, mapId, finalIndex, repeatFrame, owner, hasAccess }) {
+    const accessEntries = (hasAccess || [])
+      .map(id => `    "${id}": "ALL"`)
+      .join(',\n');
+    const hasAccessJson = accessEntries ? `{\n${accessEntries}\n  }` : '{}';
+
     let out = `{\n` +
       `  "type": "com.loohp.imageframe.objectholders.URLAnimatedImageMap",\n` +
       `  "index": ${index},\n` +
@@ -61,10 +66,10 @@ window.VdsExport = {
       `  "width": 2,\n` +
       `  "height": 2,\n` +
       `  "ditheringType": "nearest-color",\n` +
-      `  "creator": "9a9bbc27-2a45-32f0-9eae-146179f28d02",\n` +
+      `  "creator": "${owner}",\n` +
       `  "pausedAt": -1,\n` +
       `  "tickOffset": 0,\n` +
-      `  "hasAccess": {},\n` +
+      `  "hasAccess": ${hasAccessJson},\n` +
       `  "creationTime": 1741113178258,\n` +
       `  "mapdata": [\n` +
       `    {\n` +
@@ -155,6 +160,11 @@ window.VdsExport = {
     const appDir = await window.electronAPI.getAppDir();
     const cacheDir = appDir + '/clips';
 
+    const fullConfig = await window.electronAPI.getConfig();
+    const clipsBook = fullConfig?.clipsBook || {};
+    const owner = clipsBook.owner || '';
+    const hasAccess = Array.isArray(clipsBook.has_access) ? clipsBook.has_access : [];
+
     const slots = await this.assignSlots(clips, setStatus, serverFolder);
 
     // Работаем по копии, а загруженные клипы удаляем из реального списка
@@ -199,7 +209,9 @@ window.VdsExport = {
             index: Number(slot),
             mapId: Number(slot) * 10,
             finalIndex: pngs.length - 1,
-            repeatFrame: 8
+            repeatFrame: 8,
+            owner,
+            hasAccess
           });
 
           // Загружаем из кэша без повторного ffmpeg
@@ -234,7 +246,9 @@ window.VdsExport = {
           index: Number(slot),
           mapId: Number(slot) * 10,
           finalIndex: proc.tilesCount - 1,
-          repeatFrame: 8 // 20 тиков / 2.5 fps
+          repeatFrame: 8, // 20 тиков / 2.5 fps
+          owner,
+          hasAccess
         });
 
         // --- Загрузка на сервер ---

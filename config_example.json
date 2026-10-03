@@ -5,12 +5,21 @@
     "username": "user",
     "password": "password",
     "imgsPath": "/plugins/Images/myfolder",
-    "imgsCmdPath": "/myfolder",
     "clipPath": "/plugins/ImageFrame/data",
     "maxClips": "5",
     "maxtimeClip": "6",
     "clipsAudioPath": "/plugins/CustomDiscs/musicdata/clip",
     "mcfunction_path": "/world/datapacks/[packname]/data/[name]/function/myfolder"
+  },
+  "imgsBook": {
+    "imgsCmdPath": "/myfolder"
+  },
+  "clipsBook": {
+    "owner": "owner-uuid",
+    "has_access": [
+      "access-uuid-1",
+      "access-uuid-2"
+    ]
   },
   "color":{
     "fontCmd":"blue",
