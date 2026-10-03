@@ -120,9 +120,6 @@ function showInputModal(title, placeholder, defaultValue = '') {
     // переводит фокус на сам диалог и перебивал setTimeout-фокус, из-за чего
     // поле ввода переставало принимать текст (особенно на Windows)
     modalElement.addEventListener('shown.bs.modal', () => {
-      if (window.electronAPI && window.electronAPI.focusWindow) {
-        window.electronAPI.focusWindow();
-      }
       inputField.focus();
       inputField.select();
     }, { once: true });
@@ -202,9 +199,6 @@ function showNumberModal(title, defaultValue = '') {
     modalElement.addEventListener('hidden.bs.modal', numberModalHiddenHandler);
 
     modalElement.addEventListener('shown.bs.modal', () => {
-      if (window.electronAPI && window.electronAPI.focusWindow) {
-        window.electronAPI.focusWindow();
-      }
       inputField.focus();
       inputField.select();
     }, { once: true });
@@ -481,9 +475,6 @@ function showFolderModal(title, items, context, hint) {
 
     renderList();
     modalElement.addEventListener('shown.bs.modal', () => {
-      if (window.electronAPI && window.electronAPI.focusWindow) {
-        window.electronAPI.focusWindow();
-      }
       folderListEl.focus();
     }, { once: true });
     folderModalInstance.show();

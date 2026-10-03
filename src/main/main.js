@@ -34,12 +34,15 @@ process.on('unhandledRejection', (error) => {
 });
 
 // ===================== ФОКУС ОКНА =====================
-// На Windows 11 после нативных alert/confirm и диалога выбора папки
-// окно теряет фокус ввода: DOM-фокус есть, но клавиатура не доходит
-// (лечится только сворачиванием/разворачиванием окна). Возвращаем фокус.
+// Windows: после нативных alert/confirm и диалога выбора папки Chromium
+// теряет фокус ввода в DOM (electron#20821): DOM-фокус есть, а клавиатура
+// не доходит до полей, пока окно не свернуть/развернуть. Обычный focus()
+// не помогает — окно уже считается активным, поэтому сначала blur(),
+// и только потом focus().
 function focusMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.blur();
   mainWindow.focus();
   if (!mainWindow.webContents.isDestroyed()) {
     mainWindow.webContents.focus();
