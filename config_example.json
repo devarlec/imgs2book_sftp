@@ -11,9 +11,9 @@
     "clipsAudioPath": "/plugins/CustomDiscs/musicdata/clip",
     "mcfunction_path": "/world/datapacks/[packname]/data/[name]/function/myfolder"
   },
-  "imgsBook": {
-    "imgsCmdPath": "/myfolder"
-  },
+  "owner_path": "myfolder",
+  "heroes": ["myfolder", "friend"],
+  "dispatch": true,
   "clipsBook": {
     "owner": "owner-uuid",
     "has_access": [
@@ -21,10 +21,16 @@
       "access-uuid-2"
     ]
   },
-  "color":{
-    "fontCmd":"blue",
-    "coverImgs":"15961002",
-    "coverClips":"15961002",
-    "fontSpark":"red"
+  "color": {
+    "fontCmd": "blue",
+    "coverImgs": "15961002",
+    "coverClips": "15961002",
+    "fontSpark": "red",
+    "fontActivate": "#AA00FF",
+    "fontPlay": "dark_green",
+    "fontCreateImg": "dark_green",
+    "fontTP": "#0066FF",
+    "coverTP": "1908001",
+    "coverCdx": "14279843"
   }
 }

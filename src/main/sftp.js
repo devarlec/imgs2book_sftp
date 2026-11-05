@@ -97,29 +97,30 @@ function handleSftpUpload(event, localPath, remotePath) {
     throw new Error('Нет подключения к SFTP');
   }
 
-  const fileBuffer = fs.readFileSync(localPath);
-
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error('Таймаут загрузки (30 сек)'));
-    }, 30000);
-
     sftpClient.sftp((err, sftp) => {
-      if (err) {
-        clearTimeout(timeout);
-        return reject(err);
-      }
+      if (err) return reject(err);
 
-      sftp.writeFile(remotePath, fileBuffer, (err) => {
-        clearTimeout(timeout);
+      const readStream = fs.createReadStream(localPath);
+      const writeStream = sftp.createWriteStream(remotePath);
+      let settled = false;
+
+      const finish = (error) => {
+        if (settled) return;
+        settled = true;
         sftp.end();
-        if (err) {
-          reject(err);
+        if (error) {
+          reject(error);
         } else {
           console.log(`✅ Загружено: ${remotePath}`);
           resolve({ success: true });
         }
-      });
+      };
+
+      readStream.on('error', finish);
+      writeStream.on('error', finish);
+      writeStream.on('close', () => finish());
+      readStream.pipe(writeStream);
     });
   });
 }
@@ -190,17 +191,15 @@ function handleSftpUploadDir(event, localDir, remoteDir) {
 // Каждая запись — объект { value, label }, где value — имя папки,
 // а label — имя папки + значение "name" из её data.json (если есть).
 
-// Читает только первые байты файла и вытаскивает значение ключа "name"
-// (data.json может весить сотни КБ, но нужный ключ всегда в начале файла,
-// поэтому качать весь файл не нужно). При ошибке возвращает null.
-function readNameFromDataJson(sftp, remotePath) {
+// Читает только первые байты файла и вытаскивает "name" и "activate"
+// (data.json может весить сотни КБ, но нужные ключи всегда в начале файла).
+function readMetaFromDataJson(sftp, remotePath) {
   return new Promise((resolve) => {
     const chunkSize = 4096;
 
     sftp.open(remotePath, 'r', (err, handle) => {
       if (err) {
-        // Файла нет / нет доступа — возвращаем null (папка без подписи)
-        resolve(null);
+        resolve({ name: null, activate: true, duration: 0 });
         return;
       }
 
@@ -208,14 +207,19 @@ function readNameFromDataJson(sftp, remotePath) {
       sftp.read(handle, buffer, 0, chunkSize, 0, (readErr, bytesRead) => {
         sftp.close(handle, () => {});
         if (readErr) {
-          resolve(null);
+          resolve({ name: null, activate: true, duration: 0 });
           return;
         }
 
         const chunk = buffer.slice(0, bytesRead).toString('utf8');
-        // JSON обрезан, поэтому ищем подстроку, а не парсим целиком
-        const match = chunk.match(/"name"\s*:\s*"([^"]*)"/);
-        resolve(match ? match[1] : null);
+        const nameMatch = chunk.match(/"name"\s*:\s*"([^"]*)"/);
+        const activateMatch = chunk.match(/"activate"\s*:\s*(true|false)/);
+        const durationMatch = chunk.match(/"clipDuration"\s*:\s*(\d+)/);
+        resolve({
+          name: nameMatch ? nameMatch[1] : null,
+          activate: activateMatch ? activateMatch[1] === 'true' : true,
+          duration: durationMatch ? Number(durationMatch[1]) : 0
+        });
       });
     });
   });
@@ -250,13 +254,15 @@ function handleSftpListDirs(event, remotePath) {
             .filter(name => /^\d{4}$/.test(name))
             .sort((a, b) => Number(a) - Number(b));
 
-          // Для каждой папки читаем начало data.json и достаём "name" (параллельно)
+          // Для каждой папки читаем начало data.json: "name" и "activate"
           const results = await Promise.all(dirs.map(async (dir) => {
-            const name = await readNameFromDataJson(sftp, `${remotePath}/${dir}/data.json`);
+            const meta = await readMetaFromDataJson(sftp, `${remotePath}/${dir}/data.json`);
             return {
               value: dir,
-              label: name ? `${dir} — ${name}` : dir,
-              name: name || null
+              label: meta.name ? `${dir} — ${meta.name}` : dir,
+              name: meta.name || null,
+              activate: meta.activate,
+              duration: meta.duration || 0
             };
           }));
 
@@ -267,6 +273,61 @@ function handleSftpListDirs(event, remotePath) {
           sftp.end();
           reject(error);
         }
+      });
+    });
+  });
+}
+
+// ===================== ПАПКИ ДАТЬ-КНИГ =====================
+
+function handleSftpListBookFolders(event, remotePath) {
+  return new Promise((resolve, reject) => {
+    if (!sftpClient) {
+      reject(new Error('Нет подключения к SFTP'));
+      return;
+    }
+
+    sftpClient.sftp((err, sftp) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+
+      sftp.readdir(remotePath, (readErr, list) => {
+        if (readErr) {
+          sftp.end();
+          reject(readErr);
+          return;
+        }
+
+        const dirs = list
+          .filter(entry => entry.attrs.isDirectory())
+          .map(entry => entry.filename)
+          .filter(name => /^[a-z0-9_\-]+$/.test(name))
+          .sort();
+
+        Promise.all(dirs.map(dir => new Promise((resolveDir) => {
+          sftp.readdir(`${remotePath}/${dir}`, (dirErr, files) => {
+            if (dirErr) {
+              resolveDir({ name: dir, hasPictures: false, hasClips: false, hasTp: false, hasCodex: false });
+              return;
+            }
+            const names = new Set(files.map(file => file.filename));
+            resolveDir({
+              name: dir,
+              hasPictures: names.has('givebook_pictures.mcfunction'),
+              hasClips: names.has('givebook_clips.mcfunction'),
+              hasTp: names.has('givebook_tp.mcfunction'),
+              hasCodex: names.has('givebook_codex.mcfunction')
+            });
+          });
+        }))).then(results => {
+          sftp.end();
+          resolve(results);
+        }).catch(error => {
+          sftp.end();
+          reject(error);
+        });
       });
     });
   });
@@ -371,6 +432,60 @@ function handleSftpUnlink(event, remotePath) {
 
 // ===================== РЕГИСТРАЦИЯ =====================
 
+// ===================== ACTIVATE В data.json =====================
+
+function handleSftpSetActivate(event, remoteDir, activate) {
+  return new Promise((resolve, reject) => {
+    if (!sftpClient) {
+      reject(new Error('Нет подключения к SFTP'));
+      return;
+    }
+
+    const value = activate === true;
+    const dataPath = `${remoteDir}/data.json`;
+
+    sftpClient.sftp((err, sftp) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+
+      sftp.readFile(dataPath, (readErr, buffer) => {
+        if (readErr) {
+          sftp.end();
+          reject(readErr);
+          return;
+        }
+
+        let data;
+        try {
+          data = JSON.parse(buffer.toString('utf8'));
+        } catch (e) {
+          sftp.end();
+          reject(new Error(`Некорректный data.json: ${e.message}`));
+          return;
+        }
+
+        const out = { activate: value };
+        for (const [key, valueItem] of Object.entries(data)) {
+          if (key !== 'activate') out[key] = valueItem;
+        }
+
+        const content = Buffer.from(`${JSON.stringify(out, null, 2)}\n`, 'utf8');
+        sftp.writeFile(dataPath, content, (writeErr) => {
+          sftp.end();
+          if (writeErr) {
+            reject(writeErr);
+          } else {
+            console.log(`🔄 activate=${value}: ${dataPath}`);
+            resolve({ success: true, activate: value });
+          }
+        });
+      });
+    });
+  });
+}
+
 function registerSftpHandlers() {
   ipcMain.handle('sftp-connect', handleSftpConnect);
   ipcMain.handle('sftp-disconnect', handleSftpDisconnect);
@@ -378,6 +493,8 @@ function registerSftpHandlers() {
   ipcMain.handle('sftp-upload', handleSftpUpload);
   ipcMain.handle('sftp-upload-dir', handleSftpUploadDir);
   ipcMain.handle('sftp-list-dirs', handleSftpListDirs);
+  ipcMain.handle('sftp-list-book-folders', handleSftpListBookFolders);
+  ipcMain.handle('sftp-set-activate', handleSftpSetActivate);
   ipcMain.handle('sftp-rmdir', handleSftpRmdir);
   ipcMain.handle('sftp-unlink', handleSftpUnlink);
 }

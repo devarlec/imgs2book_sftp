@@ -2,11 +2,13 @@
 // clip.js — обработка видеоклипов (ffmpeg) и кэширование
 // ============================================================
 // Обработка клипа:
-//   1. ffmpeg: кадры 2.5fps, 256x256 (contain+pad), режем на 4 тайла 128x128;
+//   1. ffmpeg: кадры 2.5 или 5 fps, 256x256 (contain+pad), режем на 4 тайла 128x128;
 //   2. извлекаем mp3 (если в видео есть звук);
 //   3. перемежёвываем 4 набора тайлов в одну плоскую папку frames/:
-//      кадр i -> 0000+i*4 (верх-лево), +1 (верх-право), +2 (низ-лево), +3 (низ-право).
-// Также: вычисление отпечатка источника (mtime+размер), zip-кэш, запись файла.
+//      кадр i -> 0000+i*4 (верх-лево), +1 (верх-право), +2 (низ-лево), +3 (низ-право);
+//   4. framesBuilder.js собирает frames.zip (PNG) и frames.bin (палитровые байты).
+// Также: вычисление отпечатка источника (mtime+размер), zip-кэш (frames.zip +
+// frames.bin + mp3), запись файла.
 
 const { ipcMain } = require('electron');
 const path = require('path');
@@ -14,6 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const { execFile } = require('child_process');
 const archiver = require('archiver');
+const { buildFramesArtifacts, readFramesInfo, countZipPngs } = require('./framesBuilder');
 
 const ffmpegPath = require('ffmpeg-static');
 
@@ -33,10 +36,12 @@ function runFfmpeg(args) {
 
 // ===================== ОБРАБОТКА КЛИПА =====================
 
-async function handleClipProcess(event, inputPath) {
+async function handleClipProcess(event, inputPath, requestedFps) {
   if (!fs.existsSync(inputPath)) {
     throw new Error(`Файл не найден: ${inputPath}`);
   }
+
+  const fps = Number(requestedFps) === 5 ? 5 : 2.5;
 
   // Рабочая временная папка для этого клипа
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clip-work-'));
@@ -48,8 +53,8 @@ async function handleClipProcess(event, inputPath) {
   const mp3Path = path.join(workDir, 'audio.mp3');
   [tl, tr, bl, br, framesDir].forEach(d => fs.mkdirSync(d, { recursive: true }));
 
-  // Общий фильтр: 256x256 с полями + 2.5 fps
-  const base = 'scale=256:256:force_original_aspect_ratio=decrease,pad=256:256:(ow-iw)/2:(oh-ih)/2,fps=2.5';
+  // Общий фильтр: 256x256 с полями + выбранный fps
+  const base = `scale=256:256:force_original_aspect_ratio=decrease,pad=256:256:(ow-iw)/2:(oh-ih)/2,fps=${fps}`;
 
   // 1. Кадры -> 4 набора тайлов (один проход декодирования)
   const args = [
@@ -98,7 +103,7 @@ async function handleClipProcess(event, inputPath) {
   [tl, tr, bl, br].forEach(d => fs.rmSync(d, { recursive: true, force: true }));
 
   const tilesCount = framesCount * 4;
-  console.log(`🎬 Клип обработан: ${framesCount} кадров -> ${tilesCount} тайлов, mp3=${hasAudio}`);
+  console.log(`🎬 Клип обработан: ${framesCount} кадров -> ${tilesCount} тайлов, ${fps} fps, mp3=${hasAudio}`);
 
   return {
     workDir,
@@ -106,7 +111,8 @@ async function handleClipProcess(event, inputPath) {
     mp3Path,
     tilesCount,
     framesCount,
-    hasAudio
+    hasAudio,
+    fps
   };
 }
 
@@ -144,7 +150,7 @@ function handleClipCacheExists(event, cachePath) {
 
 // ===================== ZIP-КЭШ =====================
 
-function handleClipZip(event, { framesDir, mp3Path, zipPath }) {
+function handleClipZip(event, { files, zipPath }) {
   return new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(zipPath), { recursive: true });
 
@@ -155,16 +161,25 @@ function handleClipZip(event, { framesDir, mp3Path, zipPath }) {
       console.log(`💾 Кэш создан: ${zipPath} (${archive.pointer()} байт)`);
       resolve({ success: true });
     });
+    output.on('error', reject);
     archive.on('error', reject);
 
     archive.pipe(output);
-    // Содержимое framesDir кладём в корень архива
-    archive.directory(framesDir, false);
-    if (mp3Path && fs.existsSync(mp3Path)) {
-      archive.file(mp3Path, { name: path.basename(mp3Path) });
+    for (const file of files || []) {
+      if (file && fs.existsSync(file)) {
+        archive.file(file, { name: path.basename(file) });
+      }
     }
     archive.finalize();
   });
+}
+
+// ===================== СБОРКА frames.zip + frames.bin =====================
+
+async function handleClipBuildFrames(event, { framesDir, dataJson, outDir }) {
+  const result = await buildFramesArtifacts({ framesDir, dataJson, outDir });
+  console.log(`🧩 frames.bin: ${result.framesBinPath} (${result.bin.size} байт), frames.zip: ${result.framesZipPath} (${result.zip.size} байт)`);
+  return result;
 }
 
 // ===================== ОЧИСТКА РАБОЧЕЙ ПАПКИ =====================
@@ -196,8 +211,12 @@ function handleClipUnzip(event, zipPath) {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clip-unzip-'));
   const zip = new AdmZip(zipPath);
   zip.extractAllTo(workDir, true);
+  const framesZipPath = path.join(workDir, 'frames.zip');
+  const framesBinPath = path.join(workDir, 'frames.bin');
+  const framesInfo = readFramesInfo(framesBinPath);
+  const tilesCount = countZipPngs(framesZipPath);
   console.log(`📦 Кэш распакован: ${workDir}`);
-  return { workDir };
+  return { workDir, framesZipPath, framesBinPath, framesInfo, tilesCount };
 }
 
 // ===================== РЕГИСТРАЦИЯ =====================
@@ -209,6 +228,7 @@ function registerClipHandlers() {
   ipcMain.handle('clip-cache-exists', handleClipCacheExists);
   ipcMain.handle('clip-zip', handleClipZip);
   ipcMain.handle('clip-unzip', handleClipUnzip);
+  ipcMain.handle('clip-build-frames', handleClipBuildFrames);
   ipcMain.handle('clip-cleanup', handleClipCleanup);
   ipcMain.handle('clip-write-file', handleClipWriteFile);
 }

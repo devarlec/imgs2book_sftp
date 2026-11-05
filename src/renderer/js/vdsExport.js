@@ -8,8 +8,9 @@
 //   2. проверка zip-кэша (mtime+размер исходника) — если готов, пропускаем;
 //   3. ffmpeg -> тайлы + mp3 (IPC clip-process);
 //   4. сборка data.json (порт Java-класса);
-//   5. загрузка тайлов + data.json в clipPath/<слот>, mp3 в clipsAudioPath;
-//   6. создание zip-кэша в <appDir>/clips.
+//   5. frames.zip + frames.bin (IPC clip-build-frames, framesBuilder.js);
+//   6. загрузка frames.bin + data.json в clipPath/<слот>, mp3 в clipsAudioPath;
+//   7. создание zip-кэша в <appDir>/clips (frames.zip + frames.bin + mp3).
 
 window.VdsExport = {
 
@@ -52,7 +53,7 @@ window.VdsExport = {
   // ===================== СБОРКА data.json =====================
   // Порт Java-класса: 4 карты (mapid, +1, +2, +3), каждая со своим набором
   // тайлов с шагом 4, каждый кадр повторяется repeatFrame раз.
-  buildDataJson({ name, index, mapId, finalIndex, repeatFrame, owner, hasAccess }) {
+  buildDataJson({ name, index, mapId, finalIndex, repeatFrame, owner, hasAccess, clipDuration = 0 }) {
     const accessEntries = (hasAccess || [])
       .map(id => `    "${id}": "ALL"`)
       .join(',\n');
@@ -62,6 +63,7 @@ window.VdsExport = {
       `  "type": "com.loohp.imageframe.objectholders.URLAnimatedImageMap",\n` +
       `  "index": ${index},\n` +
       `  "name": "${name}",\n` +
+      `  "activate": true,\n` +
       `  "url": "none",\n` +
       `  "width": 2,\n` +
       `  "height": 2,\n` +
@@ -71,6 +73,7 @@ window.VdsExport = {
       `  "tickOffset": 0,\n` +
       `  "hasAccess": ${hasAccessJson},\n` +
       `  "creationTime": 1741113178258,\n` +
+      `  "clipDuration": ${clipDuration},\n` +
       `  "mapdata": [\n` +
       `    {\n` +
       `      "mapid": ${mapId},\n` +
@@ -177,6 +180,8 @@ window.VdsExport = {
       const clip = toProcess[idx];
       const slot = slots[idx];
       const name = this.clipNameFromPath(clip.path);
+      const fps = clip.fps === 5 ? 5 : 2.5;
+      const repeatFrame = fps === 5 ? 4 : 8;
 
       if (!slot) {
         setStatus(`⚠️ ${name}: нет свободного слота`, false);
@@ -184,61 +189,86 @@ window.VdsExport = {
         continue;
       }
 
-      setStatus(`🎬 [${idx + 1}/${toProcess.length}] ${name} → слот ${slot}`, true);
+      setStatus(`🎬 [${idx + 1}/${toProcess.length}] ${name} → слот ${slot} (${fps} к/с)`, true);
 
       try {
         // --- Кэш: если уже обработан для этого исходника — распаковываем и отправляем ---
         const fp = await window.electronAPI.clipFingerprint(clip.path);
-        const zipPath = `${cacheDir}/${name}_${fp.size}-${fp.mtimeMs}.zip`;
+        const zipPath = `${cacheDir}/${name}_${fp.size}-${fp.mtimeMs}_fps${fps}.zip`;
         const cached = await window.electronAPI.clipCacheExists(zipPath);
         if (cached) {
           setStatus(`♻️ ${name}: кэш найден, распаковка...`, true);
           const unzip = await window.electronAPI.clipUnzip(zipPath);
 
-          // Считаем тайлы и проверяем mp3 в распакованном кэше
           const files = await window.electronAPI.readDirectory(unzip.workDir);
-          const pngs = files.filter(f => f.name.endsWith('.png'));
           const hasAudio = files.some(f => f.name.endsWith('.mp3'));
-          if (pngs.length === 0) {
-            throw new Error('В кэше нет тайлов');
-          }
+          const expectedFrames = unzip.tilesCount > 0 ? (unzip.tilesCount / 4) * repeatFrame : 0;
+          const hasNewCache = unzip.framesInfo &&
+            unzip.framesInfo.tiles === 4 &&
+            unzip.framesInfo.frames === expectedFrames &&
+            unzip.framesInfo.dither === 0 &&
+            unzip.tilesCount > 0 &&
+            unzip.tilesCount % 4 === 0;
 
-          // data.json заново (имя/индекс зависят от текущего слота)
-          const dataJson = this.buildDataJson({
-            name,
-            index: Number(slot),
-            mapId: Number(slot) * 10,
-            finalIndex: pngs.length - 1,
-            repeatFrame: 8,
-            owner,
-            hasAccess
-          });
+          if (hasNewCache) {
+            let audioSeconds = 0;
+            if (hasAudio) {
+              try {
+                const info = await window.electronAPI.clipDuration(`${unzip.workDir}/audio.mp3`);
+                audioSeconds = info?.seconds || 0;
+              } catch (e) {
+                console.warn('Не удалось определить длительность mp3 из кэша:', e.message);
+              }
+            }
+            const durationTicks = audioSeconds > 0 ? Math.ceil((audioSeconds + 2) * 20) : 0;
 
-          // Загружаем из кэша без повторного ffmpeg
-          const proc = {
-            workDir: unzip.workDir,
-            framesDir: unzip.workDir,
-            mp3Path: unzip.workDir + '/audio.mp3',
-            hasAudio
-          };
-          setStatus(`📤 ${name}: отправка из кэша...`, true);
-          const uploadOk = await this.uploadToServer(clip, proc, dataJson, name, slot, sftpConfig, setStatus);
-          await window.electronAPI.clipCleanup(unzip.workDir);
-          if (!uploadOk) {
-            fail++;
+            const dataJson = this.buildDataJson({
+              name,
+              index: Number(slot),
+              mapId: Number(slot) * 10,
+              finalIndex: unzip.tilesCount - 1,
+              repeatFrame,
+              owner,
+              hasAccess,
+              clipDuration: durationTicks
+            });
+
+            const proc = {
+              workDir: unzip.workDir,
+              framesZipPath: unzip.framesZipPath,
+              framesBinPath: unzip.framesBinPath,
+              mp3Path: unzip.workDir + '/audio.mp3',
+              hasAudio
+            };
+            setStatus(`📤 ${name}: отправка из кэша...`, true);
+            const uploadOk = await this.uploadToServer(clip, proc, dataJson, name, slot, sftpConfig, setStatus);
+            await window.electronAPI.clipCleanup(unzip.workDir);
+            if (!uploadOk) {
+              fail++;
+              continue;
+            }
+
+            clip.slot = slot;
+            ok++;
+            setStatus(`✅ ${name}: отправлено из кэша (слот ${slot})`, true);
+            if (onUploaded) onUploaded(clip.path);
             continue;
           }
 
-          clip.slot = slot;
-          ok++;
-          setStatus(`✅ ${name}: отправлено из кэша (слот ${slot})`, true);
-          if (onUploaded) onUploaded(clip.path);
-          continue;
+          await window.electronAPI.clipCleanup(unzip.workDir);
+          setStatus(`♻️ ${name}: старый кэш, пересобираю...`, true);
         }
 
         // --- Обработка ffmpeg ---
         setStatus(`⚙️ ${name}: обработка ffmpeg...`, true);
-        const proc = await window.electronAPI.clipProcess(clip.path);
+        const proc = await window.electronAPI.clipProcess(clip.path, fps);
+
+        let audioSeconds = 0;
+        if (proc.hasAudio) {
+          const info = await window.electronAPI.clipDuration(proc.mp3Path);
+          audioSeconds = info?.seconds || 0;
+        }
+        const durationTicks = audioSeconds > 0 ? Math.ceil((audioSeconds + 2) * 20) : 0;
 
         // --- data.json ---
         const dataJson = this.buildDataJson({
@@ -246,15 +276,35 @@ window.VdsExport = {
           index: Number(slot),
           mapId: Number(slot) * 10,
           finalIndex: proc.tilesCount - 1,
-          repeatFrame: 8, // 20 тиков / 2.5 fps
+          repeatFrame,
           owner,
-          hasAccess
+          hasAccess,
+          clipDuration: durationTicks
         });
+
+        // --- frames.zip + frames.bin ---
+        setStatus(`🧩 ${name}: сборка frames.zip/frames.bin...`, true);
+        const built = await window.electronAPI.clipBuildFrames({
+          framesDir: proc.framesDir,
+          dataJson,
+          outDir: proc.workDir
+        });
+        const binMb = (built.bin.size / 1048576).toFixed(1);
+        const zipMb = (built.zip.size / 1048576).toFixed(1);
+        setStatus(`🧩 ${name}: frames.bin ${binMb} МБ, frames.zip ${zipMb} МБ`, true);
 
         // --- Загрузка на сервер ---
         setStatus(`📤 ${name}: загрузка на сервер...`, true);
-        const uploadOk = await this.uploadToServer(clip, proc, dataJson, name, slot, sftpConfig, setStatus);
+        const uploadProc = {
+          workDir: proc.workDir,
+          framesZipPath: built.framesZipPath,
+          framesBinPath: built.framesBinPath,
+          mp3Path: proc.hasAudio ? proc.mp3Path : null,
+          hasAudio: proc.hasAudio
+        };
+        const uploadOk = await this.uploadToServer(clip, uploadProc, dataJson, name, slot, sftpConfig, setStatus);
         if (!uploadOk) {
+          await window.electronAPI.clipCleanup(proc.workDir);
           fail++;
           continue;
         }
@@ -262,8 +312,7 @@ window.VdsExport = {
         // --- Zip-кэш ---
         setStatus(`💾 ${name}: создание кэша...`, true);
         await window.electronAPI.clipZip({
-          framesDir: proc.framesDir,
-          mp3Path: proc.hasAudio ? proc.mp3Path : null,
+          files: [built.framesZipPath, built.framesBinPath, proc.hasAudio ? proc.mp3Path : null],
           zipPath
         });
 
@@ -299,7 +348,9 @@ window.VdsExport = {
   generateClipsMcFunction(clips, fullConfig) {
     const cover = fullConfig.color.coverClips;
     const font = fullConfig.color.fontCmd;
+    const activate = fullConfig.color.fontActivate || 'dark_green';
     const spark = fullConfig.color.fontSpark;
+    const author = `дать-книга ${window.BookDispatch.ownerPath(fullConfig)}`;
     const clipsPerPage = 3; // на странице до 3 клипов, дальше — новая страница
 
     const pages = [];
@@ -311,6 +362,7 @@ window.VdsExport = {
       const extra = [];
       chunk.forEach((clip, index) => {
         const name = clip.name;
+        const dur = Number(clip.duration) > 0 ? Number(clip.duration) : 72000;
         extra.push({
           // Перенос строки и до, и после имени — литеральные \\n (как в книге картинок),
           // иначе парсер команды ругается на \n, а клипы сливаются в одну строку
@@ -319,10 +371,10 @@ window.VdsExport = {
         });
         extra.push({
           text: 'play',
-          color: font,
+          color: activate,
           clickEvent: {
             action: "run_command",
-            value: `/execute as @p at @e[type=armor_stand,limit=1,sort=nearest,tag=operator,distance=..10] run function fmanny:tvblock/playclip_ver2s {c: ${name}}`
+            value: `/execute as @p at @e[type=armor_stand,limit=1,sort=nearest,tag=operator,distance=..10] run function fmanny:tvblock/playclip_ver2s {c: ${name}, dur: ${dur}}`
           }
         });
         extra.push({
@@ -338,7 +390,7 @@ window.VdsExport = {
       pages.push(`'{"text":"","extra":${JSON.stringify(extra)}}'`);
     }
 
-    return `give @p minecraft:written_book[dyed_color=${cover}, written_book_content={title:"play clips",author:"дать-книга Marry",pages:[${pages.join(',')}]}] 1`;
+    return `give @p minecraft:written_book[dyed_color=${cover}, written_book_content={title:"play clips",author:"${author}",pages:[${pages.join(',')}]}] 1`;
   },
 
   // Читает список клипов с сервера, генерирует дать-книгу, сохраняет локально
@@ -359,10 +411,14 @@ window.VdsExport = {
 
     const content = this.generateClipsMcFunction(withName, fullConfig);
     const localPath = await window.electronAPI.saveMcFunction(content, 'givebook_clips.mcfunction');
+    const bookFolder = window.BookDispatch.bookFolder(fullConfig);
 
     const ok = await runWithSftp(async (cfg) => {
       if (!cfg.mcfunction_path) throw new Error('Нет mcfunction_path в конфиге');
-      await window.electronAPI.sftpUpload(localPath, `${cfg.mcfunction_path}/givebook_clips.mcfunction`);
+      const remoteDir = `${cfg.mcfunction_path}/${bookFolder}`;
+      await window.electronAPI.sftpMkdir(remoteDir);
+      await window.electronAPI.sftpUpload(localPath, `${remoteDir}/givebook_clips.mcfunction`);
+      await window.BookDispatch.updateDispatchers(cfg, fullConfig, setStatus);
       return true;
     }, setStatus);
 
@@ -371,31 +427,26 @@ window.VdsExport = {
     }
   },
 
-  // Загрузка тайлов + data.json в слот и mp3 в clipsAudioPath
+  // Загрузка frames.bin + data.json в слот и mp3 в clipsAudioPath
   async uploadToServer(clip, proc, dataJson, name, slot, sftpConfig, setStatus) {
     const dataJsonPath = `${proc.workDir}/data.json`;
     await window.electronAPI.clipWriteFile(dataJsonPath, dataJson);
 
-    // Прогресс загрузки тайлов
-    const off = window.electronAPI.onClipUploadProgress(({ index, total }) => {
-      setStatus(`📤 ${name}: тайлы ${index}/${total}`, true);
-    });
+    return await runWithSftp(async (cfg) => {
+      const remoteDir = `${cfg.clipPath}/${slot}`;
+      await window.electronAPI.sftpMkdir(remoteDir);
 
-    try {
-      return await runWithSftp(async (cfg) => {
-        const remoteDir = `${cfg.clipPath}/${slot}`;
-        await window.electronAPI.sftpMkdir(remoteDir);
-        await window.electronAPI.sftpUploadDir(proc.framesDir, remoteDir);
-        await window.electronAPI.sftpUpload(dataJsonPath, `${remoteDir}/data.json`);
+      setStatus(`📤 ${name}: frames.bin...`, true);
+      await window.electronAPI.sftpUpload(proc.framesBinPath, `${remoteDir}/frames.bin`);
 
-        if (proc.hasAudio && cfg.clipsAudioPath) {
-          setStatus(`📤 ${name}: mp3...`, true);
-          await window.electronAPI.sftpUpload(proc.mp3Path, `${cfg.clipsAudioPath}/${name}.mp3`);
-        }
-        return true;
-      }, setStatus);
-    } finally {
-      off();
-    }
+      setStatus(`📤 ${name}: data.json...`, true);
+      await window.electronAPI.sftpUpload(dataJsonPath, `${remoteDir}/data.json`);
+
+      if (proc.hasAudio && cfg.clipsAudioPath) {
+        setStatus(`📤 ${name}: mp3...`, true);
+        await window.electronAPI.sftpUpload(proc.mp3Path, `${cfg.clipsAudioPath}/${name}.mp3`);
+      }
+      return true;
+    }, setStatus);
   }
 };

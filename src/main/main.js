@@ -208,6 +208,10 @@ ipcMain.handle('get-image-dimensions', async (event, filePath) => {
 
 // ===================== СОХРАНИТЬ =====================
 
+ipcMain.handle('read-text-file', (event, filePath) => {
+  return fs.readFileSync(filePath, 'utf8');
+});
+
 ipcMain.handle('save-mcfunction', (event, content, fileName) => {
   const booksDir = path.join(appDir, 'books');
   if (!fs.existsSync(booksDir)) {

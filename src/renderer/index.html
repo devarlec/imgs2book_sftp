@@ -22,6 +22,7 @@
     <ul class="nav nav-tabs">
       <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#images">Images</a></li>
       <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#clips">Clips</a></li>
+      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#books">Books</a></li>
     </ul>
 
     <!-- Контент вкладок -->
@@ -71,7 +72,7 @@
         </div>
 
         <!-- Информация о файле -->
-        <div class="mt-2 border rounded p-2" style="background: #f8f9fa; max-height: 150px; overflow: auto;">
+        <div class="mt-2 border rounded p-2" style="background: #f8f9fa; min-height: 5rem; max-height: 150px; overflow: auto;">
           <span class="small fw-bold text-muted">ℹ️ Информация</span>
           <div class="fm-file-info-panel" id="fileInfoPanel">
             <p class="text-muted small mb-0">Выберите файл для просмотра</p>
@@ -126,7 +127,7 @@
           </div>
 
           <!-- Информация о файле -->
-          <div class="mt-2 border rounded p-2" style="background: #f8f9fa; max-height: 150px; overflow: auto;">
+          <div class="mt-2 border rounded p-2" style="background: #f8f9fa; min-height: 5rem; max-height: 150px; overflow: auto;">
             <span class="small fw-bold text-muted">ℹ️ Информация</span>
             <div class="fm-file-info-panel" id="clipFileInfoPanel">
               <p class="text-muted small mb-0">Выберите файл для просмотра</p>
@@ -136,6 +137,60 @@
         </div>
 
       </div><!-- /ВКЛАДКА CLIPS -->
+
+      <!-- ========== ВКЛАДКА BOOKS ========== -->
+      <div class="tab-pane fade d-flex flex-grow-1" id="books" style="min-height: 0; gap: 15px;">
+
+        <!-- ЛЕВАЯ КОЛОНКА (файловый менеджер книг) -->
+        <div class="d-flex flex-column" style="flex: 1; min-width: 0;">
+          <div class="mb-2 d-flex gap-2 align-items-center flex-wrap">
+            <button class="btn btn-sm btn-outline-secondary" id="bookBrowseBtn" style="width: auto;">📂 Папка</button>
+            <button class="btn btn-sm btn-outline-secondary" id="bookBackBtn" style="width: auto;">⬅ Назад</button>
+            <button class="btn btn-sm btn-outline-secondary" id="bookRefreshBtn" style="width: auto;">🔄</button>
+            <button class="btn btn-sm btn-outline-secondary" id="bookSelectAllBtn" title="Выделить / снять выделение всех" style="width: auto;">☑️ All</button>
+            <button class="btn btn-sm btn-success" id="bookAddToBookBtn" style="width: auto;">📚 На полку</button>
+          </div>
+          <div class="fm-file-list-container border rounded flex-grow-1 overflow-auto" style="min-height: 0;">
+            <div class="fm-file-list" id="bookFileList"></div>
+          </div>
+        </div>
+
+        <!-- ПРАВАЯ КОЛОНКА (талмуды и информация) -->
+        <div class="d-flex flex-column" style="flex: 1; min-width: 0;">
+
+          <!-- Талмуды -->
+          <div class="mb-2">
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="fw-bold small">📚 Талмуды</span>
+              <span class="text-muted small" id="bookBookCount">0</span>
+            </div>
+            <div class="mt-1 d-flex gap-2 align-items-center flex-wrap">
+              <button class="btn btn-sm btn-outline-danger" id="bookClearBookBtn">🗑️ Очистить</button>
+              <span class="badge bg-primary" id="bookServerFolderBadge"
+                style="cursor: pointer; padding: 6px 14px; font-size: 13px;">имя папки на сервере</span>
+              <button class="btn btn-sm btn-outline-warning" id="bookCreateBookBtn" style="color: #856404;">Сшить / отправить Кодекс</button>
+            </div>
+          </div>
+
+          <!-- КОНТЕЙНЕР ДЛЯ СПИСКА -->
+          <div class="fm-book-list-container border rounded flex-grow-1 overflow-auto"
+            style="min-height: 0; background: #f8f9fa;">
+            <div class="fm-book-list" id="bookBookList">
+              <div class="book-empty">📭 Список пуст</div>
+            </div>
+          </div>
+
+          <!-- Информация о файле -->
+          <div class="mt-2 border rounded p-2" style="background: #f8f9fa; min-height: 5rem; max-height: 150px; overflow: auto;">
+            <span class="small fw-bold text-muted">ℹ️ Информация</span>
+            <div class="fm-file-info-panel" id="bookFileInfoPanel">
+              <p class="text-muted small mb-0">Выберите файл для просмотра</p>
+            </div>
+          </div>
+
+        </div>
+
+      </div><!-- /ВКЛАДКА BOOKS -->
 
     </div><!-- /tab-content -->
 
@@ -208,11 +263,43 @@
           </div>
         </div>
       </div>
+
+      <!-- Редактор кодекса -->
+      <div class="modal fade" id="booksEditorModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title" id="booksEditorTitle">Редактор книги</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div id="booksEditorError" class="alert alert-danger py-1 px-2 small d-none"></div>
+              <div class="book-editor-spread">
+                <div class="book-editor-page" id="booksEditorPage1"></div>
+                <div class="book-editor-page" id="booksEditorPage2"></div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="booksEditorPrev">←</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="booksEditorNext">→</button>
+              <span class="text-muted small me-auto" id="booksEditorCounter"></span>
+              <button type="button" class="btn btn-secondary" id="booksEditorCancel" data-bs-dismiss="modal">Отмена</button>
+              <button type="button" class="btn btn-primary" id="booksEditorSave">Сохранить</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
       <script src="vendor/bootstrap.bundle.min.js"></script>
+      <script src="js/mcFontWidths.js"></script>
+      <script src="js/cmdTypes.js"></script>
+      <script src="js/bookLayout.js"></script>
+      <script src="js/bookDispatch.js"></script>
       <script src="js/imgsExport.js"></script> 
       <script src="js/vdsExport.js"></script>
+      <script src="js/booksExport.js"></script>
+      <script src="js/booksEditor.js"></script>
       <script src="js/app.js"></script>
 </body>
 

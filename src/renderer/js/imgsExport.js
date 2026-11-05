@@ -7,7 +7,9 @@ window.ImgsExport = {
     const itemsPerPage = 7;
     const pages = [];
     const imgsPath = sftpConfig.imgsPath;
-    const imgsCmdPath = fullConfig.imgsBook?.imgsCmdPath || '';
+    const ownerPath = window.BookDispatch.ownerPath(fullConfig);
+    const ownerFullPath = ownerPath ? `/${ownerPath}` : '';
+    const author = `дать-книга ${ownerPath}`;
     const coverColor = fullConfig.color.coverImgs;
     const fontColor = fullConfig.color.fontCmd;
     const sparkColor = fullConfig.color.fontSpark;
@@ -27,7 +29,7 @@ window.ImgsExport = {
         const text = isLast ? textName : textName + '\\n';
 
         // 🔥 ФОРМИРУЕМ ПОЛНЫЙ ПУТЬ
-        const fullPath = `${imgsCmdPath}/${folderName}/${fileName}`;
+        const fullPath = `${ownerFullPath}/${folderName}/${fileName}`;
         let command = `/image create ${fullPath}`;
 
         if (item.coefficient) {
@@ -59,7 +61,7 @@ window.ImgsExport = {
       return `'{"text":"","extra":${JSON.stringify(extra)}}'`;
     });
 
-    return `give @p minecraft:written_book[dyed_color=${coverColor}, written_book_content={title:"${folderName}",author:"Дать-книга Marry",pages:[${pagesJson.join(',')}]}] 1`;
+    return `give @p minecraft:written_book[dyed_color=${coverColor}, written_book_content={title:"${folderName}",author:"${author}",pages:[${pagesJson.join(',')}]}] 1`;
   },
 
   async uploadImages(folderName, items, sftpConfig, onStatus) {
@@ -95,13 +97,16 @@ window.ImgsExport = {
     console.log(`📊 Загружено: ${successCount}, ошибок: ${errorCount}`);
   },
 
-  async uploadMcFunction(content, sftpConfig) {
-    const remotePath = `${sftpConfig.mcfunction_path}/givebook_pictures.mcfunction`;
+  async uploadMcFunction(content, sftpConfig, fullConfig) {
+    const bookFolder = window.BookDispatch.bookFolder(fullConfig);
+    const remoteDir = `${sftpConfig.mcfunction_path}/${bookFolder}`;
+    const remotePath = `${remoteDir}/givebook_pictures.mcfunction`;
 
     const localPath = await window.electronAPI.saveMcFunction(content);
     console.log(`✅ дать-книга сохранёна локально: ${localPath}`);
 
     try {
+      await window.electronAPI.sftpMkdir(remoteDir);
       await window.electronAPI.sftpUpload(localPath, remotePath);
       console.log(`✅ дать-книга картинок отправлена: ${remotePath}`);
     } catch (error) {
@@ -142,7 +147,8 @@ window.ImgsExport = {
       await this.uploadImages(folderName, items, sftpConfig, onStatus);
 
       if (onStatus) onStatus('📤 Отправка дать-книги картинок...');
-      await this.uploadMcFunction(content, sftpConfig);
+      await this.uploadMcFunction(content, sftpConfig, fullConfig);
+      await window.BookDispatch.updateDispatchers(sftpConfig, fullConfig, onStatus);
 
       if (onStatus) onStatus('🎉 Готово!', true);
       return { success: true, localPath: localPath };
