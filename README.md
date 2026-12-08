@@ -7,6 +7,20 @@ generates Minecraft function files, and transfers the required files over SFTP.
 The app does not run a Minecraft server. In-game behaviour is provided by the
 server's plugins and datapack functions.
 
+## Screenshots
+
+### Images tab
+
+![Images tab with the local content browser and book panel](screenshots/images-tab.png)
+
+### Dialog editor
+
+![Node-based dialogue editor with a dialogue preview and editing controls](screenshots/dialogs-editor.png)
+
+### Book editor
+
+![Two-page Minecraft book editor with command tags](screenshots/books-editor.png)
+
 ## Features
 
 The application is organized into four tabs:
