@@ -1,0 +1,16 @@
+@repeat true
+@auto true
+@place function sites:beach/skeleton_halloween_place {x:,y:,z:,ox:,oy:,oz:,name:"skeleton_halloween",title:"Object",facing:"WEST"}
+@cb -5000 94 1820
+@request request_skeleton_halloween_tp
+@desc Находит игрока в радиусе 4 блока и телепортирует около компостницы
+@site beach
+@object skeleton_halloween
+@facing WEST
+@opt_color red
+@entity minecraft:skeleton
+@load_tag request_skeleton_halloween_tp
+
+<function, sites:tools/actions/scenarios/action_skeleton_halloween_tp>
+
+<action, teleport_player, -5060, 63, 1741, 4>

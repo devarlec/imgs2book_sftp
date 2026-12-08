@@ -1,0 +1,1 @@
+@place function sites:beach/barman_place {x:,y:,z:,ox:,oy:,oz:,name:"muchacho",title:"Граф Толстой",facing:"NORTH"}

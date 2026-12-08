@@ -1,0 +1,10 @@
+@dialog campfire_dead
+@group beach
+@color red
+@msg_color yellow
+@no_options true
+
+@0
+-I've got - у меня есть.
+-What have you got?
+<tag_add, request_campfire_dead_start>

@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSftpConfig: () => ipcRenderer.invoke('get-sftp-config'),
   readFileInfo: (filePath) => ipcRenderer.invoke('read-file-info', filePath),
   readTextFile: (filePath) => ipcRenderer.invoke('read-text-file', filePath),
+  writeTextFile: (filePath, content) => ipcRenderer.invoke('write-text-file', filePath, content),
+  saveDialogFunction: (content, fileName) => ipcRenderer.invoke('save-dialog-function', content, fileName),
+  saveScenarioFunction: (content, fileName) => ipcRenderer.invoke('save-scenario-function', content, fileName),
+  saveGeneratedFunction: (subdir, fileName, content) => ipcRenderer.invoke('save-generated-function', subdir, fileName, content),
   getAppDir: () => ipcRenderer.invoke('get-app-dir'),
   focusWindow: () => ipcRenderer.invoke('focus-window'),
 
@@ -24,6 +28,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   sftpSetActivate: (dir, activate) => ipcRenderer.invoke('sftp-set-activate', dir, activate),
   sftpRmdir: (path) => ipcRenderer.invoke('sftp-rmdir', path),
   sftpUnlink: (path) => ipcRenderer.invoke('sftp-unlink', path),
+  sftpStat: (path) => ipcRenderer.invoke('sftp-stat', path),
   sftpDisconnect: () => ipcRenderer.invoke('sftp-disconnect'),
   saveMcFunction: (content, fileName) => ipcRenderer.invoke('save-mcfunction', content, fileName),
 

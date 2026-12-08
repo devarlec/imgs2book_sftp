@@ -12,6 +12,9 @@
 //   6. загрузка frames.bin + data.json в clipPath/<слот>, mp3 в clipsAudioPath;
 //   7. создание zip-кэша в <appDir>/clips (frames.zip + frames.bin + mp3).
 
+// UUID, который всегда должен попадать в hasAccess новых клипов.
+const DEFAULT_ACCESS_UUIDS = ['08b82bf0-752c-4ad0-82da-50c5fa6bfaeb'];
+
 window.VdsExport = {
 
   // ===================== ТРАНСЛИТЕРАЦИЯ =====================
@@ -54,7 +57,8 @@ window.VdsExport = {
   // Порт Java-класса: 4 карты (mapid, +1, +2, +3), каждая со своим набором
   // тайлов с шагом 4, каждый кадр повторяется repeatFrame раз.
   buildDataJson({ name, index, mapId, finalIndex, repeatFrame, owner, hasAccess, clipDuration = 0 }) {
-    const accessEntries = (hasAccess || [])
+    const accessIds = [...new Set([...(hasAccess || []), ...DEFAULT_ACCESS_UUIDS])];
+    const accessEntries = accessIds
       .map(id => `    "${id}": "ALL"`)
       .join(',\n');
     const hasAccessJson = accessEntries ? `{\n${accessEntries}\n  }` : '{}';

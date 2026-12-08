@@ -9,7 +9,9 @@
     "maxClips": "5",
     "maxtimeClip": "6",
     "clipsAudioPath": "/plugins/CustomDiscs/musicdata/clip",
-    "mcfunction_path": "/world/datapacks/[packname]/data/[name]/function/myfolder"
+    "mcfunction_path": "/world/datapacks/[packname]/data/[name]/function/myfolder",
+    "functionsPath": "/world/datapacks/sites/data/sites/function",
+    "dialogsPath": "/world/datapacks/sites/data/sites/function/tools/talker/dialogs"
   },
   "owner_path": "myfolder",
   "heroes": ["myfolder", "friend"],

@@ -1,0 +1,101 @@
+@dialog norton
+@group beach
+@color aqua
+@msg_color yellow
+@no_options false
+
+@0
+-My name is Norton. And I woke up.
+
+@opt1
+-Good Morning
+<check_variant>
+@yes: -> @2
+@no: <give, clock> -> @1
+
+@opt2
+-Good Afternoon
+<check_variant>
+@yes: -> @3
+@no: <give, clock> -> @1
+
+@opt3
+-Good Evening
+<check_variant>
+@yes: -> @4
+@no: <give, clock> -> @1
+
+@opt4
+-It's night now!
+<check_variant>
+@yes: -> @5
+@no: <give, clock> -> @1
+
+@1
+-You didn't guess!
+
+@opt1
+
+@opt2
+-Exit
+<exit>
+
+@opt3
+
+@opt4
+
+@2
+-You guessed right! It is morning now.
+<close_options>
+<play, norton/good_morning.mp3>
+<schedule, sites:tools/norton/norton_success_end, 60s>
+
+@opt1
+
+@opt2
+
+@opt3
+
+@opt4
+
+@3
+-You guessed right! It is afternoon now.
+<close_options>
+<play, norton/good_afternoon.mp3>
+<schedule, sites:tools/norton/norton_success_end, 60s>
+
+@opt1
+
+@opt2
+
+@opt3
+
+@opt4
+
+@4
+-You guessed right! It is evening now.
+<close_options>
+<play, norton/good_evening.mp3>
+<schedule, sites:tools/norton/norton_success_end, 60s>
+
+@opt1
+
+@opt2
+
+@opt3
+
+@opt4
+
+@5
+-You guessed right! It is night now.
+<close_options>
+<play, norton/good_night.mp3>
+<schedule, sites:tools/norton/norton_success_end, 60s>
+
+@opt1
+
+@opt2
+
+@opt3
+
+@opt4

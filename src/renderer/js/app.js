@@ -663,11 +663,12 @@ function createFileManager(options) {
   }
 
   function updateServerFolderDisplay() {
+    if (!serverFolderBadge) return;
     if (serverFolder) {
       serverFolderBadge.textContent = serverFolder;
       serverFolderBadge.className = 'badge bg-success';
     } else {
-      serverFolderBadge.textContent = 'имя папки на сервере';
+      serverFolderBadge.textContent = options.serverFolderBadgeText || 'имя папки на сервере';
       serverFolderBadge.className = 'badge bg-primary';
     }
     serverFolderBadge.style.cursor = options.serverFolderEnabled === false ? 'default' : 'pointer';
@@ -867,8 +868,14 @@ function createFileManager(options) {
              <option value="5"${fps === 5 ? ' selected' : ''}>5 к/с</option>
            </select>`
         : '';
+      const previewHtml = options.hasPreview
+        ? `<button class="book-preview-btn" data-index="${index}" title="Превью">view</button>`
+        : '';
       const editHtml = options.hasEdit
         ? `<button class="book-edit-btn" data-index="${index}" title="Редактировать">edit</button>`
+        : '';
+      const cmdBlkHtml = options.hasCmdBlk
+        ? `<button class="book-cmdblk-btn" data-index="${index}" title="Объект и командный блок">▣</button>`
         : '';
       return `
         <div class="book-item" data-path="${item.path}" data-index="${index}">
@@ -876,6 +883,8 @@ function createFileManager(options) {
           ${dims}
           ${valueHtml}
           ${fpsHtml}
+          ${cmdBlkHtml}
+          ${previewHtml}
           ${editHtml}
           <button class="remove-btn" data-path="${item.path}">✕</button>
         </div>
@@ -890,6 +899,18 @@ function createFileManager(options) {
       });
     });
 
+    if (options.hasPreview) {
+      bookListEl.querySelectorAll('.book-preview-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const item = bookList[parseInt(btn.dataset.index)];
+          if (item && typeof options.onPreview === 'function') {
+            options.onPreview(item);
+          }
+        });
+      });
+    }
+
     if (options.hasEdit) {
       bookListEl.querySelectorAll('.book-edit-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -897,6 +918,18 @@ function createFileManager(options) {
           const item = bookList[parseInt(btn.dataset.index)];
           if (item && typeof options.onEdit === 'function') {
             options.onEdit(item);
+          }
+        });
+      });
+    }
+
+    if (options.hasCmdBlk) {
+      bookListEl.querySelectorAll('.book-cmdblk-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const item = bookList[parseInt(btn.dataset.index)];
+          if (item && typeof options.onCmdBlk === 'function') {
+            options.onCmdBlk(item);
           }
         });
       });
@@ -1376,6 +1409,7 @@ const booksManager = createFileManager({
   nameLimitChars: 60,
   useFormattedName: false,
   serverFolderAlert: '❌ Укажите папку на сервере',
+  serverFolderBadgeText: 'имя кодекса',
   hasEdit: true,
   onEdit: (item) => window.BooksEditor.open(item),
 
@@ -1385,6 +1419,79 @@ const booksManager = createFileManager({
 
   onCreate: async (serverFolder, bookItems, setStatus) => {
     await window.BooksExport.exportCodex(bookItems, { serverFolder, setStatus });
+  }
+});
+
+// Вкладка Dialogs — txt-диалоги. Парсер и реестр действий в dialogFormat.js / dialogTypes.js
+const dialogsManager = createFileManager({
+  fileListId: 'dialogFileList',
+  browseBtnId: 'dialogBrowseBtn',
+  backBtnId: 'dialogBackBtn',
+  refreshBtnId: 'dialogRefreshBtn',
+  selectAllBtnId: 'dialogSelectAllBtn',
+  addToBookBtnId: 'dialogAddToBookBtn',
+  clearBookBtnId: 'dialogClearBookBtn',
+  bookListId: 'dialogBookList',
+  bookCountId: 'dialogBookCount',
+  createBookBtnId: 'dialogCreateBookBtn',
+  fileInfoPanelId: 'dialogFileInfoPanel',
+
+  allowedExtensions: ['txt'],
+  hasDimensions: false,
+  addLabel: '🎭 В постановку',
+  nameLimitChars: 60,
+  useFormattedName: false,
+  serverFolderEnabled: false,
+  requiresServerFolder: false,
+  hasEdit: true,
+  hasPreview: true,
+  hasCmdBlk: true,
+
+  prepareItem: async ({ path, nameNoExt }) => {
+    const raw = await window.electronAPI.readTextFile(path);
+    const parsed = window.DialogFormat.parse(raw);
+    if (!parsed.ok) {
+      throw new Error(`строка ${parsed.error.line}: ${parsed.error.message}`);
+    }
+
+    const model = parsed.model;
+    if (model.name && model.name !== nameNoExt) {
+      alert(`⚠️ В файле ${nameNoExt}.txt указан @dialog ${model.name}.\nЭкспорт будет в dialogue_${model.name}.mcfunction.`);
+    }
+
+    return { dialog: model };
+  },
+
+  onPreview: (item) => {
+    if (window.DialogsPreview && typeof window.DialogsPreview.open === 'function') {
+      window.DialogsPreview.open(item);
+      return;
+    }
+    alert('Превью диалогов ещё не подключено');
+  },
+
+  onEdit: (item) => {
+    if (window.DialogsEditor && typeof window.DialogsEditor.open === 'function') {
+      window.DialogsEditor.open(item);
+      return;
+    }
+    alert('Редактор диалогов ещё не подключён');
+  },
+
+  onCmdBlk: (item) => {
+    if (window.CmdBlkEditor && typeof window.CmdBlkEditor.open === 'function') {
+      window.CmdBlkEditor.open(item);
+      return;
+    }
+    alert('Редактор командного блока ещё не подключён');
+  },
+
+  onCreate: async (serverFolder, items, setStatus) => {
+    if (window.DialogsExport && typeof window.DialogsExport.exportDialogs === 'function') {
+      await window.DialogsExport.exportDialogs(items, { setStatus });
+      return;
+    }
+    setStatus('❌ Экспорт диалогов ещё не реализован', false);
   }
 });
 
@@ -1400,7 +1507,8 @@ let activeManager = imagesManager;
 const managersByTab = {
   '#images': imagesManager,
   '#clips': clipsManager,
-  '#books': booksManager
+  '#books': booksManager,
+  '#dialogs': dialogsManager
 };
 
 document.querySelectorAll('a[data-bs-toggle="tab"]').forEach(tab => {
@@ -1440,17 +1548,30 @@ document.addEventListener('keydown', (e) => {
 
 // ===================== СТАРТ =====================
 
+async function loadItemAliases(dir) {
+  try {
+    const raw = await window.electronAPI.readTextFile(`${dir}/dialogs/items/item_aliases.json`);
+    window.ItemAliases = JSON.parse(raw);
+  } catch (error) {
+    console.warn('Не удалось загрузить dialogs/items/item_aliases.json:', error);
+    window.ItemAliases = null;
+  }
+}
+
 // Все вкладки открываются в корневой папке приложения
-window.electronAPI.getAppDir().then(dir => {
+window.electronAPI.getAppDir().then(async dir => {
+  await loadItemAliases(dir);
   imagesManager.loadDirectory(dir);
   clipsManager.loadDirectory(dir);
   booksManager.loadDirectory(dir);
+  dialogsManager.loadDirectory(dir);
 });
 
 // Первичная инициализация списков и счётчиков
 imagesManager.init();
 clipsManager.init();
 booksManager.init();
+dialogsManager.init();
 
 // Текст пункта контекстного меню для стартовой (активной) вкладки Images
 document.getElementById('ctxAddToBook').textContent = imagesManager.addLabel;

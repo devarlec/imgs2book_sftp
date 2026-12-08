@@ -32,5 +32,20 @@ window.CmdTypes = {
     buildCommand(token) {
       return `/execute as @p at @e[type=armor_stand,limit=1,sort=nearest,tag=operator,distance=..10] run function fmanny:tvblock/stopclip_1s {c: ${token.name}}`;
     }
+  },
+  cmd_clipv: {
+    colorKey: 'fontPlay',
+    buildCommand(token, context) {
+      const duration = context.clipDurations?.get(token.name);
+      const dur = Number(duration) > 0 ? Number(duration) : 72000;
+      return `/clip play ${token.name} ${token.coords} ${dur}`;
+    }
+  },
+  cmd_clipv_stop: {
+    colorKey: 'fontSpark',
+    editable: false,
+    buildCommand(token) {
+      return `/clip stop ${token.name} ${token.coords}`;
+    }
   }
 };

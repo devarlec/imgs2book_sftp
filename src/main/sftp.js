@@ -195,7 +195,7 @@ function handleSftpUploadDir(event, localDir, remoteDir) {
 // (data.json может весить сотни КБ, но нужные ключи всегда в начале файла).
 function readMetaFromDataJson(sftp, remotePath) {
   return new Promise((resolve) => {
-    const chunkSize = 4096;
+    const chunkSize = 8192;
 
     sftp.open(remotePath, 'r', (err, handle) => {
       if (err) {
@@ -402,6 +402,41 @@ function handleSftpRmdir(event, remotePath) {
   });
 }
 
+// ===================== ПРОВЕРКА ФАЙЛА =====================
+
+function handleSftpStat(event, remotePath) {
+  return new Promise((resolve, reject) => {
+    if (!sftpClient) {
+      reject(new Error('Нет подключения к SFTP'));
+      return;
+    }
+
+    sftpClient.sftp((err, sftp) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+
+      sftp.stat(remotePath, (statErr, stats) => {
+        sftp.end();
+        if (statErr) {
+          if (statErr.code === 2 || /no such file/i.test(statErr.message || '')) {
+            resolve({ exists: false });
+          } else {
+            reject(statErr);
+          }
+          return;
+        }
+        resolve({
+          exists: true,
+          isDirectory: stats.isDirectory(),
+          size: stats.size
+        });
+      });
+    });
+  });
+}
+
 // ===================== УДАЛЕНИЕ ФАЙЛА =====================
 
 function handleSftpUnlink(event, remotePath) {
@@ -497,6 +532,7 @@ function registerSftpHandlers() {
   ipcMain.handle('sftp-set-activate', handleSftpSetActivate);
   ipcMain.handle('sftp-rmdir', handleSftpRmdir);
   ipcMain.handle('sftp-unlink', handleSftpUnlink);
+  ipcMain.handle('sftp-stat', handleSftpStat);
 }
 
 module.exports = { registerSftpHandlers };

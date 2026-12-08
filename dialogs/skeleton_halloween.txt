@@ -1,0 +1,36 @@
+@dialog skeleton_halloween
+@group beach
+@color red
+@msg_color yellow
+@no_options false
+
+@0
+-I'm scared. I'm here alone. It's dark here.
+@opt1 -> @1
+-I'll bring you a lantern.
+@opt2 -> @2
+-Scared as in spooky?
+@opt3 -> @3
+-Scared as in funny?
+@opt4
+-Ay,Ay! Allardyce it is.
+<tag_add, request_skeleton_halloween_tp>
+<exit>
+
+@1
+-Bring it.
+@opt2
+-Exit
+<exit>
+
+@2
+-Spooky! Spooky!
+@opt2
+-Wow!
+<exit>
+
+@3
+-Yes. Strange that the jaw dropped.
+@opt2
+-Exit
+<exit>

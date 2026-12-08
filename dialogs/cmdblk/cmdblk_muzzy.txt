@@ -1,0 +1,1 @@
+@place function sites:beach/muzzy_place {x:,y:,z:,ox:,oy:,oz:,name:"muzzy",title:"Muzzy",facing:"WEST",who:"manny"}

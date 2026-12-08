@@ -1,0 +1,6 @@
+@repeat true
+@auto true
+@place function sites:beach/minecart_alph_place {x:,y:,z:,ox:,oy:,oz:,name:"minecart_alph",title:"I'm not a bike",facing:"SOUTH"}
+@desc Вагонетка-говорун: клип muzzy_aeiou, поездка 2 мин, авто-стоп.
+
+<function, sites:tools/minecart/minecart_alph_tick>

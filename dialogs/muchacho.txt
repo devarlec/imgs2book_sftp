@@ -1,0 +1,48 @@
+@dialog muchacho
+@group beach
+@color aqua
+@msg_color yellow
+@no_options false
+
+@0
+-What do you need to do to get the disc?
+
+@opt1
+
+@opt2 -> @1
+-Drink the Blue Sea
+<give, weak_potion_night_vision, "Blue Sea Cocktail", aqua>
+<gramophone_play, manny_aloha.mp3>
+
+@opt3 -> @2
+-Take it
+
+@opt4
+-Turn off the record player
+<gramophone_stop>
+
+@1
+-Great! Get the Blue Sea cocktail. Drink it and look at the sea.
+
+@opt1
+
+@opt2
+-Exit
+<exit>
+
+@opt3
+
+@opt4
+
+@2
+-Independent! Good boy. Fish it out of the sea. Put it in the record player.
+
+@opt1
+
+@opt2
+-Exit
+<exit>
+
+@opt3
+
+@opt4

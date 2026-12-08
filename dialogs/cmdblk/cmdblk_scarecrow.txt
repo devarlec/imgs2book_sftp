@@ -1,0 +1,1 @@
+@place function sites:beach/scarecrow_place {x:,y:,z:,ox:,oy:,oz:,name:"scarecrow",title:"Norton",facing:"NORTH"}

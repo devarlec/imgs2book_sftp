@@ -1,0 +1,68 @@
+@dialog campfire_cypr
+@group beach
+@color red
+@msg_color yellow
+@no_options false
+
+@0
+-Hi! While the potato is baking in the sun, let's remember a song about other fruits.
+<tag_add, request_campfire_cypr_start>
+
+@opt1 -> @1
+-A potato is not a fruit.
+<give, apple, 1, "This is a potato!">
+
+@opt2 -> @2
+-That's not a song.
+
+@opt3 -> @3
+-Почему i've got?!
+
+@opt4
+-Exit
+<exit>
+
+@1
+-Here's a potato!
+
+@opt1
+
+@opt2
+-Thanks
+<exit>
+
+@opt3
+-It's an apple!
+<exit>
+
+@opt4
+-Indeed a fruit!
+<exit>
+
+@2
+-Of course — it's Muzzy!
+
+@opt1
+
+@opt2
+-Wow!
+<exit>
+
+@opt3
+
+@opt4
+
+@3
+-Англичане говорят I've got — это британский способ сказать «у меня есть» и «мне нужно». Американцы чаще говорят просто I have или разговорное I got. Поэтому I've got звучит по-британски, а I have / I got — по-американски.
+
+@opt1
+
+@opt2
+-Теперь понятно
+<exit>
+
+@opt3
+-I've got понимание
+<exit>
+
+@opt4

@@ -23,6 +23,7 @@
       <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#images">Images</a></li>
       <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#clips">Clips</a></li>
       <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#books">Books</a></li>
+      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#dialogs">Dialogs</a></li>
     </ul>
 
     <!-- Контент вкладок -->
@@ -167,7 +168,7 @@
             <div class="mt-1 d-flex gap-2 align-items-center flex-wrap">
               <button class="btn btn-sm btn-outline-danger" id="bookClearBookBtn">🗑️ Очистить</button>
               <span class="badge bg-primary" id="bookServerFolderBadge"
-                style="cursor: pointer; padding: 6px 14px; font-size: 13px;">имя папки на сервере</span>
+                style="cursor: pointer; padding: 6px 14px; font-size: 13px;">имя кодекса</span>
               <button class="btn btn-sm btn-outline-warning" id="bookCreateBookBtn" style="color: #856404;">Сшить / отправить Кодекс</button>
             </div>
           </div>
@@ -191,6 +192,58 @@
         </div>
 
       </div><!-- /ВКЛАДКА BOOKS -->
+
+      <!-- ВКЛАДКА DIALOGS -->
+      <div class="tab-pane fade d-flex flex-grow-1" id="dialogs" style="min-height: 0; gap: 15px;">
+
+        <!-- ЛЕВАЯ КОЛОНКА (файловый менеджер диалогов) -->
+        <div class="d-flex flex-column" style="flex: 1; min-width: 0;">
+          <div class="mb-2 d-flex gap-2 align-items-center flex-wrap">
+            <button class="btn btn-sm btn-outline-secondary" id="dialogBrowseBtn" style="width: auto;">📂 Папка</button>
+            <button class="btn btn-sm btn-outline-secondary" id="dialogBackBtn" style="width: auto;">⬅ Назад</button>
+            <button class="btn btn-sm btn-outline-secondary" id="dialogRefreshBtn" style="width: auto;">🔄</button>
+            <button class="btn btn-sm btn-outline-secondary" id="dialogSelectAllBtn" title="Выделить / снять выделение всех" style="width: auto;">☑️ All</button>
+            <button class="btn btn-sm btn-success" id="dialogAddToBookBtn" style="width: auto;">🎭 В постановку</button>
+          </div>
+          <div class="fm-file-list-container border rounded flex-grow-1 overflow-auto" style="min-height: 0;">
+            <div class="fm-file-list" id="dialogFileList"></div>
+          </div>
+        </div>
+
+        <!-- ПРАВАЯ КОЛОНКА (диалоги и информация) -->
+        <div class="d-flex flex-column" style="flex: 1; min-width: 0;">
+
+          <!-- Диалоги -->
+          <div class="mb-2">
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="fw-bold small">🎭 Диалоги</span>
+              <span class="text-muted small" id="dialogBookCount">0</span>
+            </div>
+            <div class="mt-1 d-flex gap-2 align-items-center flex-wrap">
+              <button class="btn btn-sm btn-outline-danger" id="dialogClearBookBtn">🗑️ Очистить</button>
+              <button class="btn btn-sm btn-outline-warning" id="dialogCreateBookBtn" style="color: #856404;">🎬 Отправить диалоги</button>
+            </div>
+          </div>
+
+          <!-- КОНТЕЙНЕР ДЛЯ СПИСКА -->
+          <div class="fm-book-list-container border rounded flex-grow-1 overflow-auto"
+            style="min-height: 0; background: #f8f9fa;">
+            <div class="fm-book-list" id="dialogBookList">
+              <div class="book-empty">📭 Список пуст</div>
+            </div>
+          </div>
+
+          <!-- Информация о файле -->
+          <div class="mt-2 border rounded p-2" style="background: #f8f9fa; min-height: 5rem; max-height: 150px; overflow: auto;">
+            <span class="small fw-bold text-muted">ℹ️ Информация</span>
+            <div class="fm-file-info-panel" id="dialogFileInfoPanel">
+              <p class="text-muted small mb-0">Выберите файл для просмотра</p>
+            </div>
+          </div>
+
+        </div>
+
+      </div><!-- /ВКЛАДКА DIALOGS -->
 
     </div><!-- /tab-content -->
 
@@ -289,6 +342,258 @@
           </div>
         </div>
       </div>
+
+      <!-- Редактор диалога -->
+      <div class="modal fade" id="dialogsEditorModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title" id="dialogsEditorTitle">Редактор диалога</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div id="dialogsEditorError" class="alert alert-danger py-1 px-2 small d-none"></div>
+
+              <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                <input type="text" class="dialog-chip dialog-chip-blue" id="dialogsEditorName" title="@dialog" placeholder="dialog">
+                <input type="text" class="dialog-chip dialog-chip-blue" id="dialogsEditorGroup" title="@group" placeholder="group">
+                <select class="dialog-chip dialog-chip-color" id="dialogsEditorMsgColor" title="@msg_color"></select>
+                <select class="dialog-chip dialog-chip-color" id="dialogsEditorColor" title="@color"></select>
+                <button type="button" class="dialog-chip dialog-chip-gray" id="dialogsEditorNoOptions" title="@no_options">false</button>
+                <div class="dropdown">
+                  <button type="button" class="dialog-chip dialog-chip-red" id="dialogsEditorHelp" data-bs-toggle="dropdown" aria-expanded="false" title="Список тегов">help</button>
+                  <ul class="dropdown-menu tag-help-menu" id="dialogsEditorHelpMenu"></ul>
+                </div>
+              </div>
+
+              <div class="row g-2">
+                <div class="col-md-3">
+                  <div class="d-flex gap-1 justify-content-end mb-1">
+                    <button type="button" class="btn btn-sm btn-outline-success node-btn" id="dialogsEditorAddNode" title="Добавить узел">+</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger node-btn" id="dialogsEditorDeleteNode" title="Удалить узел">−</button>
+                  </div>
+                  <div id="dialogsEditorNodeList" class="list-group" style="max-height: 55vh; overflow: auto;"></div>
+                </div>
+                <div class="col-md-9">
+                  <div id="dialogsEditorNodePane" class="d-none">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                      <span class="fw-bold dialog-pane-label">Узел</span>
+                      <span class="badge bg-secondary" id="dialogsEditorNodeId">—</span>
+                    </div>
+                    <label class="form-label mb-1 dialog-field-label">Сообщение (несколько строк = переносы)</label>
+                    <textarea class="form-control form-control-sm mb-2" id="dialogsEditorText" rows="2"></textarea>
+                    <label class="form-label mb-1 dialog-field-label">Действия при входе (по одному тегу в строке)</label>
+                    <textarea class="form-control form-control-sm mb-3" id="dialogsEditorEnter" rows="2" placeholder="&lt;play, file.mp3&gt;"></textarea>
+                    <div id="dialogsEditorOptions"></div>
+                  </div>
+                  <div id="dialogsEditorEmpty" class="text-muted small">Выберите узел или добавьте новый.</div>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" id="dialogsEditorCancel" data-bs-dismiss="modal">Отмена</button>
+              <button type="button" class="btn btn-primary" id="dialogsEditorSave">Сохранить в txt</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Превью диалога -->
+      <div class="modal fade" id="dialogsPreviewModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title" id="dialogsPreviewTitle">Превью диалога</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div id="dialogsPreviewError" class="alert alert-danger py-1 px-2 small d-none"></div>
+              <div class="row g-3">
+                <div class="col-md-3">
+                  <div class="fw-bold small mb-1">Узлы</div>
+                  <div id="dialogsPreviewNodeList" class="list-group"></div>
+                </div>
+                <div class="col-md-9">
+                  <div id="dialogsPreviewMessage" class="p-3 rounded mb-2"
+                    style="background:#111; min-height:3rem; white-space:pre-wrap; font-size:16px;"></div>
+                  <div id="dialogsPreviewOptions"></div>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Объект и командный блок -->
+      <div class="modal fade" id="cmdBlkEditorModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="cmdBlkEditorTitle">Объект и командный блок</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div id="cmdBlkEditorError" class="alert alert-danger py-1 px-2 small d-none"></div>
+
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <input type="checkbox" class="btn-check" id="cmdBlkEditorHasBlock" autocomplete="off">
+                <label class="cmdblk-chip" for="cmdBlkEditorHasBlock">Командный блок предусмотрен</label>
+              </div>
+
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <input type="checkbox" class="btn-check" id="cmdBlkEditorRepeat" autocomplete="off">
+                <label class="cmdblk-chip" for="cmdBlkEditorRepeat" title="Repeating (вкл.) или Impulse (выкл.)">Repeating</label>
+                <input type="checkbox" class="btn-check" id="cmdBlkEditorAuto" autocomplete="off">
+                <label class="cmdblk-chip" for="cmdBlkEditorAuto" title="Always active (auto:1b) или Needs redstone (auto:0b)">Always active</label>
+                <div class="dropdown">
+                  <button type="button" class="dialog-chip dialog-chip-red" id="cmdBlkEditorHelp" data-bs-toggle="dropdown" aria-expanded="false" title="Список тегов">help</button>
+                  <ul class="dropdown-menu tag-help-menu" id="cmdBlkEditorHelpMenu"></ul>
+                </div>
+              </div>
+
+              <label class="form-label mb-1 small">Установка объекта (@place)</label>
+              <input type="text" class="form-control form-control-sm mb-2" id="cmdBlkEditorPlace" placeholder="function sites:beach/campfire_dead_place {x:,y:,z:,ox:,oy:,oz:,...}">
+
+              <label class="form-label mb-1 small">Командный блок (x y z)</label>
+              <input type="text" class="form-control form-control-sm mb-2" id="cmdBlkEditorCb" placeholder="-5125 59 1705 (пусто = &lt;x&gt; &lt;y-2&gt; &lt;z&gt;)">
+
+              <div class="row g-2 mb-2">
+                <div class="col-md-2">
+                  <label class="form-label mb-1 small">@site</label>
+                  <input type="text" class="form-control form-control-sm" id="cmdBlkEditorSite" placeholder="beach">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label mb-1 small">@object</label>
+                  <input type="text" class="form-control form-control-sm" id="cmdBlkEditorObject" placeholder="sceleton_halloween">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label mb-1 small">@title</label>
+                  <input type="text" class="form-control form-control-sm" id="cmdBlkEditorObjTitle" placeholder="Skeleton">
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label mb-1 small">@facing</label>
+                  <select class="form-select form-select-sm" id="cmdBlkEditorFacing">
+                    <option value="NORTH">NORTH</option>
+                    <option value="SOUTH">SOUTH</option>
+                    <option value="EAST">EAST</option>
+                    <option value="WEST">WEST</option>
+                  </select>
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label mb-1 small">@opt_color</label>
+                  <input type="text" class="form-control form-control-sm" id="cmdBlkEditorOptColor" placeholder="aqua">
+                </div>
+              </div>
+
+              <div class="row g-2 mb-2">
+                <div class="col-md-3">
+                  <label class="form-label mb-1 small">Декорация</label>
+                  <select class="form-select form-select-sm" id="cmdBlkEditorDecorKind">
+                    <option value="none">нет</option>
+                    <option value="block">block</option>
+                    <option value="entity">entity</option>
+                    <option value="item">item</option>
+                    <option value="bm">bm_model</option>
+                  </select>
+                </div>
+                <div class="col-md-9">
+                  <label class="form-label mb-1 small">Модель/значение</label>
+                  <input type="text" class="form-control form-control-sm" id="cmdBlkEditorDecorValue" placeholder="blockstate / entity / item / bm_model">
+                </div>
+              </div>
+
+              <div class="row g-2 mb-2">
+                <div class="col-md-6">
+                  <label class="form-label mb-1 small">Готовая модель (entity)</label>
+                  <select class="form-select form-select-sm" id="cmdBlkEditorDecorPreset">
+                    <option value="">— выбери —</option>
+                    <option value="minecraft:skeleton">Скелет</option>
+                    <option value="minecraft:zombie">Зомби</option>
+                    <option value="minecraft:villager[type=taiga]">Житель тайги</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="form-label mb-1 small">@nbt (доп. к дефолту; entity)</label>
+              <input type="text" class="form-control form-control-sm mb-2" id="cmdBlkEditorNbt" placeholder='{ArmorItems:[...],ArmorDropChances:[...]}'>
+
+              <div class="row g-2 mb-2">
+                <div class="col-md-3">
+                  <label class="form-label mb-1 small">@scale (BM)</label>
+                  <input type="text" class="form-control form-control-sm" id="cmdBlkEditorScale" value="1.0">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label mb-1 small">@bm_who (BM)</label>
+                  <input type="text" class="form-control form-control-sm" id="cmdBlkEditorBmWho" placeholder="manny / cinemaman">
+                </div>
+              </div>
+
+              <div class="row g-2 mb-2">
+                <div class="col-md-6">
+                  <label class="form-label mb-1 small">@load_tag (по одному в строке)</label>
+                  <textarea class="form-control form-control-sm font-monospace" id="cmdBlkEditorLoadTags" rows="2" placeholder="request_sceleton_halloween_tp"></textarea>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label mb-1 small">@load_score (по одному в строке)</label>
+                  <textarea class="form-control form-control-sm font-monospace" id="cmdBlkEditorLoadScores" rows="2" placeholder="#skeleton_scenario beach"></textarea>
+                </div>
+              </div>
+
+              <div class="row g-2 mb-2">
+                <div class="col-md-6">
+                  <label class="form-label mb-1 small">Request-тег</label>
+                  <input type="text" class="form-control form-control-sm" id="cmdBlkEditorRequest" placeholder="request_campfire_dead_start">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label mb-1 small">Описание</label>
+                  <input type="text" class="form-control form-control-sm" id="cmdBlkEditorDesc" placeholder="Что делает командный блок">
+                </div>
+              </div>
+
+              <label class="form-label mb-1 small">Команда командного блока</label>
+              <input type="text" class="form-control form-control-sm mb-2" id="cmdBlkEditorCommand" placeholder="<function, sites:tools/actions/scenarios/campfire_dead_start>">
+
+              <label class="form-label mb-1 small">Тело сценария (по одному &lt;action, ...&gt; в строке)</label>
+              <textarea class="form-control form-control-sm font-monospace mb-2" id="cmdBlkEditorActions" rows="5" placeholder="<action, block_set, minecraft:campfire[lit=true]>"></textarea>
+
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <div class="small text-muted mb-1 cmdblk-label">Установка (шаблон)</div>
+                  <div id="cmdBlkEditorInstall" class="border rounded p-2 small bg-light mb-0 font-monospace" style="white-space:pre-wrap; min-height:5rem;"></div>
+                </div>
+                <div class="col-md-6">
+                  <div class="small text-muted mb-1 cmdblk-label" id="cmdBlkEditorFileTitle">Предпросмотр cmdblk</div>
+                  <pre id="cmdBlkEditorFilePreview" class="border rounded p-2 small bg-light mb-0" style="white-space:pre-wrap; min-height:5rem;"></pre>
+                </div>
+              </div>
+
+              <div class="mt-2">
+                <div class="small text-muted mb-1 cmdblk-label" id="cmdBlkEditorScenarioTitle">Предпросмотр сценария</div>
+                <pre id="cmdBlkEditorScenarioPreview" class="border rounded p-2 small bg-light mb-0" style="white-space:pre-wrap; min-height:5rem;"></pre>
+              </div>
+
+              <div id="cmdBlkRollbackConfirm" class="alert alert-danger mt-2 mb-0 d-none">
+                <div class="small fw-bold mb-1">Подтвердить откат?</div>
+                <pre id="cmdBlkRollbackPlan" class="small mb-2" style="white-space:pre-wrap; max-height:12rem; overflow:auto;"></pre>
+                <button type="button" class="btn btn-sm btn-danger" id="cmdBlkRollbackConfirmBtn">Да, откатить</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="cmdBlkRollbackCancelBtn">Отмена</button>
+              </div>
+
+              <div id="cmdBlkEditorStatus" class="small text-success mt-2" style="white-space:pre-wrap;"></div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+              <button type="button" class="btn btn-outline-primary" id="cmdBlkEditorPreviewBtn">Предпросмотр</button>
+              <button type="button" class="btn btn-outline-success" id="cmdBlkEditorExport">Экспорт</button>
+              <button type="button" class="btn btn-outline-danger" id="cmdBlkEditorRollback">Откатить</button>
+              <button type="button" class="btn btn-primary" id="cmdBlkEditorSave">Сохранить</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
       <script src="vendor/bootstrap.bundle.min.js"></script>
@@ -300,6 +605,13 @@
       <script src="js/vdsExport.js"></script>
       <script src="js/booksExport.js"></script>
       <script src="js/booksEditor.js"></script>
+      <script src="js/dialogTypes.js"></script>
+      <script src="js/dialogFormat.js"></script>
+      <script src="js/dialogsEditor.js"></script>
+      <script src="js/dialogsExport.js"></script>
+      <script src="js/dialogsPreview.js"></script>
+      <script src="js/cmdBlkTypes.js"></script>
+      <script src="js/cmdBlkEditor.js"></script>
       <script src="js/app.js"></script>
 </body>
 

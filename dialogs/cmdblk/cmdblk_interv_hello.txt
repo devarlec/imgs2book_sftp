@@ -1,0 +1,1 @@
+@place function sites:beach/interv_hello_place {x:,y:,z:,name:"interv_hello",title:""}

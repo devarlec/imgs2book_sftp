@@ -1,0 +1,7 @@
+@repeat true
+@auto true
+@place function sites:beach/norton_place {x:,y:,z:,ox:,oy:,oz:,name:"norton",title:"Norton",facing:"WEST",variant:1,fire:32767}
+@cb -5125 59 1705
+@desc Norton: спавн/деспавн по игроку, random 1..4, время суток.
+
+<function, sites:tools/norton/norton_tick>

@@ -44,6 +44,7 @@ window.BooksExport = {
     const errors = [];
     let lastIndex = 0;
     let lastClipName = null;
+    let lastClipv = null;
     let match;
 
     while ((match = tagRe.exec(rawText)) !== null) {
@@ -75,6 +76,60 @@ window.BooksExport = {
           label: 'stop',
           name: lastClipName
         });
+        continue;
+      }
+
+      if (/^clipv\s+stop$/i.test(inner)) {
+        if (!lastClipv) {
+          errors.push('<clipv stop> без предыдущего <clipv,...>');
+          continue;
+        }
+        tokens.push({
+          type: 'cmd_clipv_stop',
+          id: this.nextCmdId(),
+          label: 'stop',
+          name: lastClipv.name,
+          coords: lastClipv.coords
+        });
+        continue;
+      }
+
+      if (/^clipv\s*,/i.test(inner)) {
+        const clipv = inner.match(/^clipv\s*,\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([\s\S]+)$/i);
+        if (!clipv) {
+          errors.push(`некорректный тег ${tag}`);
+          continue;
+        }
+        const coords = clipv[1].trim();
+        const clipName = clipv[2].trim();
+        let clipText = clipv[3].trim();
+        if (clipText.startsWith('"') && clipText.endsWith('"')) {
+          clipText = clipText.slice(1, -1).trim();
+        }
+        if (!/^-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?$/.test(coords)) {
+          errors.push(`<clipv>: некорректные координаты «${coords}»`);
+          continue;
+        }
+        if (!clipName) {
+          errors.push('<clipv>: пустое имя клипа');
+          continue;
+        }
+        if (!clipText) {
+          errors.push('<clipv>: пустой текст');
+          continue;
+        }
+        if (window.BookLayout.textWidth(clipText) > window.BookLayout.PAGE_WIDTH) {
+          errors.push(`<clipv>: текст «${clipText}» шире строки книги`);
+          continue;
+        }
+        tokens.push({
+          type: 'cmd_clipv',
+          id: this.nextCmdId(),
+          name: clipName,
+          coords,
+          label: clipText
+        });
+        lastClipv = { name: clipName, coords };
         continue;
       }
 
@@ -377,7 +432,7 @@ window.BooksExport = {
     const clipNames = new Set();
     for (const item of bookItems) {
       for (const token of item.book.tokens) {
-        if (token.type === 'cmd_clip') clipNames.add(token.name);
+        if (token.type === 'cmd_clip' || token.type === 'cmd_clipv') clipNames.add(token.name);
       }
     }
 

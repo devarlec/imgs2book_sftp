@@ -1,0 +1,9 @@
+@dialog interv_hello
+@group beach
+@color aqua
+@msg_color yellow
+@no_options true
+
+@0
+<play, hello_registered_interview.mp3>
+<exit>

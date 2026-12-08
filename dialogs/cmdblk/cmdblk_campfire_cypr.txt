@@ -1,0 +1,10 @@
+@repeat true
+@auto true
+@place function sites:beach/campfire_place {x:,y:,z:,ox:,oy:,oz:,name:"campfire_cypr",title:"Light My Fire",facing:"NORTH"}
+@request request_campfire_cypr_start
+@desc Костёр-говорун: клип muzzy_fruits, авто-стоп 50 c.
+
+<function, sites:tools/actions/scenarios/action_campfire_cypr_start>
+
+<action, clip_start, muzzy_fruits, 1040, campfire_cypr_clip_active>
+<action, schedule, sites:tools/campfire/campfire_cypr_stop, 50s>

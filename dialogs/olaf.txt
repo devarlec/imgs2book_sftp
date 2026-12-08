@@ -1,0 +1,10 @@
+@dialog olaf
+@group beach
+@color aqua
+@msg_color yellow
+@no_options true
+
+@0
+-Hello, How are you?
+-Drink your cocktail. Go swimming. Take the disk!
+<give, weak_potion_night_vision, "Blue Sea Cocktail", aqua>

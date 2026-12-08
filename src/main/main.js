@@ -212,6 +212,43 @@ ipcMain.handle('read-text-file', (event, filePath) => {
   return fs.readFileSync(filePath, 'utf8');
 });
 
+ipcMain.handle('write-text-file', (event, filePath, content) => {
+  fs.writeFileSync(filePath, content, 'utf8');
+  return true;
+});
+
+ipcMain.handle('save-dialog-function', (event, content, fileName) => {
+  const dialogsDir = path.join(appDir, 'dialogs');
+  if (!fs.existsSync(dialogsDir)) {
+    fs.mkdirSync(dialogsDir, { recursive: true });
+  }
+  const filePath = path.join(dialogsDir, path.basename(fileName));
+  fs.writeFileSync(filePath, content, 'utf8');
+  return filePath;
+});
+
+ipcMain.handle('save-scenario-function', (event, content, fileName) => {
+  const scenariosDir = path.join(appDir, 'dialogs', 'mcfunction');
+  if (!fs.existsSync(scenariosDir)) {
+    fs.mkdirSync(scenariosDir, { recursive: true });
+  }
+  const filePath = path.join(scenariosDir, path.basename(fileName));
+  fs.writeFileSync(filePath, content, 'utf8');
+  return filePath;
+});
+
+ipcMain.handle('save-generated-function', (event, subdir, fileName, content) => {
+  const base = path.resolve(appDir, 'dialogs', 'generated');
+  const dir = path.resolve(base, subdir || '');
+  if (!dir.startsWith(base + path.sep) && dir !== base) {
+    throw new Error('Некорректная папка для сгенерированного файла');
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  const filePath = path.join(dir, path.basename(fileName));
+  fs.writeFileSync(filePath, content, 'utf8');
+  return filePath;
+});
+
 ipcMain.handle('save-mcfunction', (event, content, fileName) => {
   const booksDir = path.join(appDir, 'books');
   if (!fs.existsSync(booksDir)) {

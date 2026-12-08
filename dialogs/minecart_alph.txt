@@ -1,0 +1,62 @@
+@dialog minecart_alph
+@group beach
+@color aqua
+@msg_color yellow
+@no_options false
+
+@0
+-I'm a minecart! Do you have a helmet?
+<tag_add, minecart_alph_clip_request>
+
+@opt1 -> @1
+-I've got a bike!
+
+@opt2 -> @3
+-I've got a map, plums, and peaches.
+
+@opt3 -> @2
+-I love the Princess!
+
+@opt4
+-Off we go!
+<call, sites:tools/minecart/minecart_alph_off, sites:talker ctx>
+<exit>
+
+@1
+-Go ride your princess, Bob.
+
+@opt1
+
+@opt2
+-Exit
+<exit>
+
+@opt3
+
+@opt4
+
+@2
+-Hello, Corvax! How do you do?
+
+@opt1
+
+@opt2
+-I am clever!
+<exit>
+
+@opt3
+
+@opt4
+
+@3
+-Hello, Sylvia! How are things at the palace?
+
+@opt1
+
+@opt2
+-Exit
+<exit>
+
+@opt3
+
+@opt4

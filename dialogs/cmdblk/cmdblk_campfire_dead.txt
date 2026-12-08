@@ -1,0 +1,12 @@
+@repeat true
+@auto true
+@place function sites:beach/campfire_dead_place {x:,y:,z:,ox:,oy:,oz:,name:"campfire_dead",title:"Let's Light My Fire",facing:"NORTH"}
+@request request_campfire_dead_start
+@desc Потухший костёр: зажигание, клип muzzy_fruits, авто-стоп 50 c.
+
+<function, sites:tools/actions/scenarios/action_campfire_dead_start>
+
+<action, tag_add, campfire_dead_burning>
+<action, block_set, minecraft:campfire[lit=true]>
+<action, clip_start, muzzy_fruits, 1040, campfire_dead_clip_active>
+<action, schedule, sites:tools/campfire/campfire_dead_stop, 50s>

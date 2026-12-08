@@ -1,0 +1,70 @@
+@dialog muzzy
+@group beach
+@color aqua
+@msg_color yellow
+@no_options false
+
+@0
+-I'm big Muzzy! I'm from Up There! Where are you from?
+<play, muzzy/i_m_muzzy.mp3>
+<animation, muzzy, raise_arms>
+
+@opt1 -> @1
+-I'm from Russia
+<play, muzzy/i_m_hungry.mp3>
+<animation, muzzy, talk>
+
+@opt2 -> @1
+-I'm from Serbia
+<play, muzzy/i_m_hungry.mp3>
+<animation, muzzy, talk>
+
+@opt3
+-Buy!
+<exit>
+
+@opt4
+
+@1
+-Have you got a clock?
+
+@opt1
+-Yes, I have
+<animation, muzzy, talk>
+<check, clock>
+@yes: <take, clock> <play, muzzy/hrum_hrum.mp3> -> @3
+@no: -> @2
+
+@opt2 -> @2
+-No, I haven't
+<animation, muzzy, talk>
+
+@opt3
+
+@opt4
+
+@2
+-Go to minecart. Up stairs.
+
+@opt1
+
+@opt2
+-Exit
+<exit>
+
+@opt3
+
+@opt4
+
+@3
+-hrum-hrum
+
+@opt1
+
+@opt2
+-Exit
+<exit>
+
+@opt3
+
+@opt4

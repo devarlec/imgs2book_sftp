@@ -1,0 +1,87 @@
+@dialog scarecrow
+@group beach
+@color aqua
+@msg_color yellow
+@no_options false
+
+@0
+-Where am I? You could say I'm inside a pumpkin. If you can say that about straw.
+
+@opt1 -> @1
+-You are under the pumpkin.
+
+@opt2 -> @2
+-The pumpkin is on you.
+
+@opt3 -> @3
+-You are in the pumpkin.
+
+@opt4 -> @4
+-You are inside the pumpkin.
+
+@1
+-Yes. My head is under the pumpkin.
+
+@opt1
+
+@opt2
+
+@opt3
+
+@opt4
+-Where am I?
+<exit>
+
+@2
+-Yes. I have a pumpkin on my head.
+
+@opt1
+
+@opt2
+
+@opt3
+
+@opt4
+-Where am I?
+<exit>
+
+@3
+-Yes. My head is in the pumpkin.
+
+@opt1
+
+@opt2
+
+@opt3
+
+@opt4
+-Where am I?
+<exit>
+
+@4
+-Yes. I'm inside the pumpkin box.
+
+@opt1
+
+@opt2
+
+@opt3
+
+@opt4
+-Where am I?
+<exit>
+
+@5
+-You are behind the composter.
+
+@6
+-You are in front of the composter.
+
+@7
+-You are between Norton and the composter.
+
+@8
+-You are on top of the composter.
+
+@9
+-You are inside the composter.
